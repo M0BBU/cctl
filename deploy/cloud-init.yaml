@@ -1,0 +1,73 @@
+#cloud-config
+# Example node setup. Copy to deploy/cloud-init.local.yaml (gitignored) and
+# fill in your user, SSH key and SSH port.
+users:
+  - name: admin
+    groups: sudo
+    shell: /bin/bash
+    sudo: "ALL=(ALL) NOPASSWD:ALL"
+    ssh_authorized_keys:
+      - ssh-ed25519 AAAA... you@example.com
+
+disable_root: true
+ssh_pwauth: false
+
+package_update: true
+package_upgrade: true
+packages:
+  - ca-certificates
+  - curl
+  - gpg
+  - fail2ban
+  - python3-systemd
+  - unattended-upgrades
+
+write_files:
+  - path: /etc/ssh/sshd_config.d/99-hardening.conf
+    content: |
+      Port 2222
+      PasswordAuthentication no
+      KbdInteractiveAuthentication no
+      PermitRootLogin no
+      AllowUsers admin
+  - path: /etc/fail2ban/jail.local
+    content: |
+      [sshd]
+      enabled = true
+      port = 2222
+      backend = systemd
+      maxretry = 10
+      bantime = 10m
+  - path: /etc/apt/apt.conf.d/20auto-upgrades
+    content: |
+      APT::Periodic::Update-Package-Lists "1";
+      APT::Periodic::Unattended-Upgrade "1";
+  - path: /etc/sysctl.d/99-containerd.conf
+    content: |
+      net.ipv4.ip_forward = 1
+  - path: /etc/crictl.yaml
+    content: |
+      runtime-endpoint: unix:///run/containerd/containerd.sock
+      image-endpoint: unix:///run/containerd/containerd.sock
+      timeout: 10
+
+runcmd:
+  # SSH on 2222
+  - systemctl restart ssh
+  - systemctl enable --now fail2ban
+  - systemctl restart fail2ban
+  # Enable IPv4 forwarding
+  - sysctl --system
+  # containerd 2.x from Docker's repo
+  - install -m 0755 -d /etc/apt/keyrings
+  - curl -fsSL https://download.docker.com/linux/debian/gpg | gpg --dearmor -o /etc/apt/keyrings/docker.gpg
+  - echo "deb [signed-by=/etc/apt/keyrings/docker.gpg] https://download.docker.com/linux/debian $(. /etc/os-release && echo $VERSION_CODENAME) stable" > /etc/apt/sources.list.d/docker.list
+  - apt-get update
+  - apt-get install -y containerd.io
+  # Full default config with systemd cgroups (Docker's stock config disables CRI, which crictl needs)
+  - containerd config default > /etc/containerd/config.toml
+  - sed -i 's/SystemdCgroup = false/SystemdCgroup = true/' /etc/containerd/config.toml
+  - systemctl enable containerd
+  - systemctl restart containerd
+  # crictl from the GitHub release (no extra apt repo)
+  - VERSION=v1.36.0 && ARCH=$(dpkg --print-architecture) && curl -fsSL https://github.com/kubernetes-sigs/cri-tools/releases/download/$VERSION/crictl-$VERSION-linux-$ARCH.tar.gz | tar -xz -C /usr/local/bin

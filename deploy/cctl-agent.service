@@ -1,0 +1,23 @@
+[Unit]
+Description=cctl node agent (cctl-agent)
+Documentation=https://github.com/M0BBU/cctl
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=exec
+ExecStart=/usr/local/bin/cctl-agent -config /etc/cctl-agent/config.yaml
+ConfigurationDirectory=cctl-agent
+StateDirectory=cctl-agent
+Restart=always
+RestartSec=5
+
+# No ProtectSystem: kubeadm writes all over the host (/etc/kubernetes,
+# /var/lib/kubelet, /var/lib/etcd, systemd units), and the agent installs
+# binaries under /opt/cctl.
+NoNewPrivileges=yes
+ProtectHome=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target

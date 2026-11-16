@@ -1,0 +1,21 @@
+# cctl-agent config, installed at /etc/cctl-agent/config.yaml.
+# Every field is optional; the values shown are the defaults.
+
+# Connect API listen address.
+listen: 127.0.0.1:9090
+
+# Localhost port for the apiserver L4 proxy.
+proxyPort: 7045
+
+# Seed apiserver host:port list, used until the agent has saved one of its own.
+apiservers:
+  - 10.0.0.3:6443
+
+# Kubelet kubeconfig used to watch apiserver endpoints.
+kubeconfig: /etc/kubernetes/kubelet.conf
+
+# Where kubeadm and kubelet are installed, one directory per kubernetes version.
+binDir: /opt/cctl
+
+# Where the agent keeps state across restarts.
+stateDir: /var/lib/cctl-agent

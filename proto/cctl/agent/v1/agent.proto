@@ -1,0 +1,72 @@
+syntax = "proto3";
+
+package cctl.agent.v1;
+
+// AgentService is the API for cctl-agent.
+service AgentService {
+  // GetStatus reports the agent's identity and version.
+  rpc GetStatus(GetStatusRequest) returns (GetStatusResponse) {}
+
+  // ApplyConfig applies the config for the agent to figure out the correct init
+  // and/or join command.
+  rpc ApplyConfig(ApplyConfigRequest) returns (ApplyConfigResponse) {}
+}
+
+message GetStatusRequest {}
+
+message GetStatusResponse {
+  string node_name = 1;
+  string version = 2;
+}
+
+message ApplyConfigRequest {
+  NodeConfig node_config = 1;
+}
+
+message ApplyConfigResponse {}
+
+message NodeConfig {
+  string kubernetes_version = 1;
+  // Existing apiservers that we use to seed the bootstrapping.
+  repeated string apiservers = 2;
+  oneof role {
+    ControlPlane control_plane = 3;
+    Worker worker = 4;
+  }
+}
+
+message ControlPlane {
+  oneof bootstrap {
+    Init init = 1;
+    Join join = 2;
+  }
+  // Required! if joining control plane node.
+  PKI pki = 3;
+}
+
+message Worker {
+  Join join = 1;
+}
+
+message Init {
+  // cidr range that for allocating ip per pod addresses.
+  string pod_cidr = 1;
+}
+
+message Join {
+  // bootstrap token to use for initial trust.
+  string token = 1;
+  string ca_cert_hash = 2;
+}
+
+message PKI {
+  KeyPair ca = 1;
+  KeyPair front_proxy_ca = 2;
+  KeyPair etcd_ca = 3;
+  KeyPair service_account = 4;
+}
+
+message KeyPair {
+  string cert = 1;
+  string key = 2;
+}
