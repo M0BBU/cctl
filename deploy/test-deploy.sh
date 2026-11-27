@@ -10,7 +10,6 @@ NODE=${NODE:?set NODE to the ssh destination, e.g. root@10.0.0.2}
 # ProxyJump=none connects directly.
 JUMP=${JUMP:-none}
 GOARCH=${GOARCH:-amd64}
-CONFIG=${CONFIG:-deploy/config.yaml}
 
 cd "$(dirname "$0")/.."
 
@@ -18,8 +17,7 @@ make GOOS=linux GOARCH="$GOARCH" agent
 
 stage=$(mktemp -d)
 trap 'rm -rf "$stage"' EXIT
-cp bin/cctl-agent deploy/cctl-agent.service "$stage"/
-cp "$CONFIG" "$stage"/config.yaml
+cp bin/cctl-agent deploy/install.sh "$stage"/
 
 # Stage under /tmp first: copying straight over a running binary fails with
 # "text file busy".
@@ -29,12 +27,7 @@ scp -r -o ProxyJump="$JUMP" "$stage" "$NODE":/tmp/cctl-agent-deploy
 ssh -o ProxyJump="$JUMP" "$NODE" bash -s <<'EOF'
 set -euo pipefail
 cd /tmp/cctl-agent-deploy
-install -m 0755 cctl-agent /usr/local/bin/cctl-agent
-install -D -m 0644 config.yaml /etc/cctl-agent/config.yaml
-install -m 0644 cctl-agent.service /etc/systemd/system/cctl-agent.service
-systemctl daemon-reload
-systemctl enable cctl-agent
-systemctl restart cctl-agent
+CCTL_AGENT_BINARY=./cctl-agent sh install.sh
 rm -rf /tmp/cctl-agent-deploy
 systemctl --no-pager status cctl-agent
 EOF

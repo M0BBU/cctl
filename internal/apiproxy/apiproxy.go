@@ -22,16 +22,22 @@ import (
 const _drainTimeout = 30 * time.Second
 
 // Proxy proxies any connections to the apiserver.
+//
+// It has two sources of apiservers: seeds from the node config, and the list
+// discovered from the cluster once it's up. Discovered apiservers win, and
+// seeds are used until there are any.
 type Proxy struct {
 	Addr string
-	// APIServers seeds the proxy when nothing has been saved yet.
-	APIServers []string
-	// StatePath is where the apiserver list is saved on every change.
+	// StatePath is where the discovered apiservers are saved on every change.
 	StatePath string
 	Log       *slog.Logger
 
-	mu      sync.Mutex
-	current atomic.Pointer[[]string]
+	mu sync.Mutex
+	// seeded from ApplyConfig/Reconciler -> we use this to bootstrap the watcher
+	seeds []string
+	// continuously reconciled by the watcher
+	discovered []string
+	current    atomic.Pointer[[]string]
 }
 
 // state is the on-disk format of StatePath.
@@ -46,10 +52,12 @@ func (p *Proxy) Serve(ctx context.Context) error {
 			"path", p.StatePath,
 			"err", err)
 	}
-	if len(addrs) == 0 {
-		addrs = p.APIServers
+	p.mu.Lock()
+	if p.discovered == nil {
+		p.discovered = slices.Sorted(slices.Values(addrs))
+		p.update()
 	}
-	p.SetAPIServers(addrs)
+	p.mu.Unlock()
 
 	ln, err := net.Listen("tcp", p.Addr)
 	if err != nil {
@@ -62,7 +70,7 @@ func (p *Proxy) Serve(ctx context.Context) error {
 
 	p.Log.Info("apiserver proxy listening",
 		"addr", ln.Addr().String(),
-		"apiservers", *p.current.Load())
+		"apiservers", p.apiservers())
 	for {
 		conn, err := ln.Accept()
 		if err != nil {
@@ -79,20 +87,52 @@ func (p *Proxy) Serve(ctx context.Context) error {
 	}
 }
 
-// SetAPIServers replaces the apiservers used for new connections.
-func (p *Proxy) SetAPIServers(addrs []string) {
+// SetSeeds sets the apiservers used until any are discovered from the
+// cluster.
+func (p *Proxy) SetSeeds(addrs []string) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.seeds = slices.Sorted(slices.Values(addrs))
+	p.update()
+}
+
+// SetDiscovered sets the apiservers discovered from the cluster, and saves
+// them so they survive restarts.
+func (p *Proxy) SetDiscovered(addrs []string) {
 	addrs = slices.Sorted(slices.Values(addrs))
 
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	if cur := p.current.Load(); cur != nil && slices.Equal(*cur, addrs) {
+	if p.discovered != nil && slices.Equal(p.discovered, addrs) {
 		return
 	}
 	if err := p.save(addrs); err != nil {
 		p.Log.Warn("saving apiservers", "path", p.StatePath, "err", err)
 	}
+	p.discovered = addrs
+	p.update()
+}
+
+// update points new connections at the discovered apiservers, or the seeds
+// if none have been discovered. p.mu must be held.
+func (p *Proxy) update() {
+	addrs := p.discovered
+	if len(addrs) == 0 {
+		addrs = p.seeds
+	}
+	if slices.Equal(p.apiservers(), addrs) {
+		return
+	}
 	p.current.Store(&addrs)
 	p.Log.Info("apiservers updated", "apiservers", addrs)
+}
+
+// apiservers returns the apiservers in use, or nil if none have been set.
+func (p *Proxy) apiservers() []string {
+	if cur := p.current.Load(); cur != nil {
+		return *cur
+	}
+	return nil
 }
 
 // load returns the list saved at StatePath, or nil if there isn't one.
@@ -177,7 +217,7 @@ func (p *Proxy) handle(ctx context.Context, client net.Conn) {
 }
 
 func (p *Proxy) dial(ctx context.Context) (net.Conn, error) {
-	addrs := slices.Clone(*p.current.Load())
+	addrs := slices.Clone(p.apiservers())
 	rand.Shuffle(len(addrs), func(i, j int) {
 		addrs[i], addrs[j] = addrs[j], addrs[i]
 	})

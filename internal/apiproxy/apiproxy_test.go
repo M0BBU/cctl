@@ -12,16 +12,15 @@ import (
 	"time"
 )
 
-func newProxy(path string, seed ...string) *Proxy {
+func newProxy(path string) *Proxy {
 	return &Proxy{
-		Addr:       "127.0.0.1:0",
-		APIServers: seed,
-		StatePath:  path,
-		Log:        slog.New(slog.NewTextHandler(io.Discard, nil)),
+		Addr:      "127.0.0.1:0",
+		StatePath: path,
+		Log:       slog.New(slog.NewTextHandler(io.Discard, nil)),
 	}
 }
 
-// start runs Serve with a cancelled context, so it sets the initial
+// start runs Serve with a cancelled context, so it loads the saved
 // apiservers and returns straight away.
 func start(t *testing.T, p *Proxy) {
 	t.Helper()
@@ -32,39 +31,55 @@ func start(t *testing.T, p *Proxy) {
 	}
 }
 
-func TestSeedFromConfig(t *testing.T) {
-	p := newProxy(filepath.Join(t.TempDir(), "apiservers.json"), "10.0.0.1:6443")
+func TestNothingSaved(t *testing.T) {
+	p := newProxy(filepath.Join(t.TempDir(), "apiservers.json"))
 	start(t, p)
-	if got := *p.current.Load(); !slices.Equal(got, []string{"10.0.0.1:6443"}) {
-		t.Fatalf("current = %v", got)
+	if got := p.apiservers(); got != nil {
+		t.Fatalf("apiservers = %v, want none", got)
+	}
+	if _, err := p.dial(context.Background()); err == nil {
+		t.Fatal("dial succeeded with no apiservers")
 	}
 }
 
 func TestSavedListSurvivesRestart(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "apiservers.json")
-	p := newProxy(path, "10.0.0.1:6443")
+	p := newProxy(path)
 	start(t, p)
-	p.SetAPIServers([]string{"10.0.0.3:6443", "10.0.0.2:6443"})
+	p.SetDiscovered([]string{"10.0.0.3:6443", "10.0.0.2:6443"})
 
-	// A restarted proxy prefers the saved list over its seed.
-	p = newProxy(path, "10.0.0.1:6443")
+	p = newProxy(path)
 	start(t, p)
 	want := []string{"10.0.0.2:6443", "10.0.0.3:6443"}
-	if got := *p.current.Load(); !slices.Equal(got, want) {
+	if got := p.apiservers(); !slices.Equal(got, want) {
 		t.Fatalf("current = %v, want %v", got, want)
 	}
 }
 
-func TestSetAPIServersSkipsUnchanged(t *testing.T) {
+func TestDiscoveredOverridesSeeds(t *testing.T) {
+	p := newProxy(filepath.Join(t.TempDir(), "apiservers.json"))
+	p.SetSeeds([]string{"10.0.0.1:6443"})
+	if got := p.apiservers(); !slices.Equal(got, []string{"10.0.0.1:6443"}) {
+		t.Fatalf("after seeding: current = %v", got)
+	}
+
+	p.SetDiscovered([]string{"10.0.0.2:6443"})
+	p.SetSeeds([]string{"10.0.0.3:6443"})
+	if got := p.apiservers(); !slices.Equal(got, []string{"10.0.0.2:6443"}) {
+		t.Fatalf("seeds replaced discovered apiservers: current = %v", got)
+	}
+}
+
+func TestSetDiscoveredSkipsUnchanged(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "apiservers.json")
 	p := newProxy(path)
-	p.SetAPIServers([]string{"10.0.0.1:6443", "10.0.0.2:6443"})
+	p.SetDiscovered([]string{"10.0.0.1:6443", "10.0.0.2:6443"})
 	if err := os.Remove(path); err != nil {
 		t.Fatal(err)
 	}
 
 	// Same set in a different order isn't a change, so nothing is rewritten.
-	p.SetAPIServers([]string{"10.0.0.2:6443", "10.0.0.1:6443"})
+	p.SetDiscovered([]string{"10.0.0.2:6443", "10.0.0.1:6443"})
 	if _, err := os.Stat(path); !os.IsNotExist(err) {
 		t.Fatalf("file rewritten for unchanged list: %v", err)
 	}
@@ -89,7 +104,7 @@ func TestHalfClose(t *testing.T) {
 	}()
 
 	p := newProxy(filepath.Join(t.TempDir(), "apiservers.json"))
-	p.SetAPIServers([]string{upstream.Addr().String()})
+	p.SetDiscovered([]string{upstream.Addr().String()})
 
 	front, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {

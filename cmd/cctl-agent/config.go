@@ -16,9 +16,6 @@ type Config struct {
 	Listen string `json:"listen"`
 	// ProxyPort is the localhost port for the proxying to apiserver.
 	ProxyPort int `json:"proxyPort"`
-	// APIServers is the initial "seed" of apiservers that cctl-agent uses to
-	// start watching for apiserver endpoint updates.
-	APIServers []string `json:"apiservers"`
 	// Kubeconfig is the kubeconfig used to watch apiserver endpoints.
 	Kubeconfig string `json:"kubeconfig"`
 	// BinDir is where cctl-agent installs the kubeadm and kubelet binaries,
@@ -64,11 +61,6 @@ func (c Config) validate() error {
 	}
 	if c.ProxyPort < 1 || c.ProxyPort > 65535 {
 		return fmt.Errorf("proxyPort: %d out of range", c.ProxyPort)
-	}
-	for _, s := range c.APIServers {
-		if _, _, err := net.SplitHostPort(s); err != nil {
-			return fmt.Errorf("apiservers: %w", err)
-		}
 	}
 	if c.Kubeconfig == "" {
 		return errors.New("empty kubeconfig")

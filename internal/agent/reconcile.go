@@ -14,6 +14,9 @@ import (
 
 const (
 	_resyncInterval = 30 * time.Second
+
+	// _pkiDir is where kubeadm looks for certificates and keys.
+	_pkiDir = "/etc/kubernetes/pki"
 )
 
 // ErrInvalidConfig wraps invalid config errors.
@@ -24,7 +27,10 @@ type Reconciler struct {
 	ConfigPath string
 	Kubeadm    Kubeadm
 	Binaries   Binaries
-	Log        *slog.Logger
+	// SeedAPIServers gives the apiserver proxy the config's apiservers, which
+	// it uses until it discovers the cluster's own.
+	SeedAPIServers func([]string)
+	Log            *slog.Logger
 }
 
 // Apply writes the config to the disk. Concurrent calls are safe, writes
@@ -60,6 +66,7 @@ func (r *Reconciler) reconcile(ctx context.Context) error {
 	if !ok {
 		return nil
 	}
+	r.SeedAPIServers(cfg.APIServers)
 	if err := r.Binaries.Ensure(ctx, cfg.KubernetesVersion); err != nil {
 		return err
 	}
@@ -78,7 +85,12 @@ func (r *Reconciler) reconcile(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	return r.Binaries.Prune(cfg.KubernetesVersion)
+
+	cur, err := r.Binaries.Current()
+	if err != nil || cur == "" {
+		return err
+	}
+	return r.Binaries.Prune(cfg.KubernetesVersion, cur)
 }
 
 // readConfig returns the stored config, and false if there isn't one.
@@ -122,6 +134,15 @@ func (r *Reconciler) writeConfig(cfg NodeConfig) error {
 }
 
 func (r *Reconciler) bootstrap(ctx context.Context, cfg NodeConfig) error {
+	err := r.Binaries.UseKubelet(cfg.KubernetesVersion)
+	if err != nil {
+		return err
+	}
+	if cfg.PKI != nil {
+		if err := writePKI(_pkiDir, *cfg.PKI); err != nil {
+			return err
+		}
+	}
 	if cfg.Init != nil {
 		return r.Kubeadm.Init(ctx, cfg)
 	}
@@ -132,5 +153,43 @@ func (r *Reconciler) bootstrap(ctx context.Context, cfg NodeConfig) error {
 }
 
 func (r *Reconciler) upgrade(ctx context.Context, cfg NodeConfig) error {
+	return nil
+}
+
+// pkiFile is one of the files kubeadm keeps a PKI in.
+type pkiFile struct {
+	name string
+	data *string
+	perm fs.FileMode
+}
+
+// pkiFiles lists pki's files with kubeadm's names, pointing into pki so they
+// can be read or written.
+func pkiFiles(pki *PKI) []pkiFile {
+	return []pkiFile{
+		{"ca.crt", &pki.CA.Cert, 0o644},
+		{"ca.key", &pki.CA.Key, 0o600},
+		{"front-proxy-ca.crt", &pki.FrontProxyCA.Cert, 0o644},
+		{"front-proxy-ca.key", &pki.FrontProxyCA.Key, 0o600},
+		{"etcd/ca.crt", &pki.EtcdCA.Cert, 0o644},
+		{"etcd/ca.key", &pki.EtcdCA.Key, 0o600},
+		// The service account "cert" is the public key.
+		{"sa.pub", &pki.ServiceAccount.Cert, 0o644},
+		{"sa.key", &pki.ServiceAccount.Key, 0o600},
+	}
+}
+
+// writePKI writes pki where kubeadm looks for it, so it signs this node's
+// certificates with the cluster's CAs instead of generating its own.
+func writePKI(dir string, pki PKI) error {
+	for _, f := range pkiFiles(&pki) {
+		path := filepath.Join(dir, f.name)
+		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+			return err
+		}
+		if err := os.WriteFile(path, []byte(*f.data), f.perm); err != nil {
+			return fmt.Errorf("write %s: %w", path, err)
+		}
+	}
 	return nil
 }

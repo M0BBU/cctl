@@ -56,6 +56,7 @@ func parseNodeConfig(p *agentv1.NodeConfig) NodeConfig {
 	cfg := NodeConfig{
 		KubernetesVersion: p.GetKubernetesVersion(),
 		APIServers:        slices.Clone(p.GetApiservers()),
+		Address:           p.GetAddress(),
 	}
 	switch {
 	case p.GetControlPlane() != nil:

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net"
 	"net/netip"
+	"strings"
 
 	"k8s.io/apimachinery/pkg/util/version"
 )
@@ -20,7 +21,9 @@ const (
 type NodeConfig struct {
 	KubernetesVersion string   `json:"kubernetesVersion"`
 	APIServers        []string `json:"apiservers"`
-	Role              Role     `json:"role"`
+	// Address is the node's IP on the cluster network.
+	Address string `json:"address"`
+	Role    Role   `json:"role"`
 	// Either Init or Join is set.
 	Init *Init `json:"init,omitempty"`
 	Join *Join `json:"join,omitempty"`
@@ -54,6 +57,10 @@ func (c NodeConfig) Validate() error {
 	if _, err := version.ParseSemantic(c.KubernetesVersion); err != nil {
 		return fmt.Errorf("kubernetes version: %w", err)
 	}
+	// Release downloads are named with the v.
+	if !strings.HasPrefix(c.KubernetesVersion, "v") {
+		return fmt.Errorf("kubernetes version %q must start with v, like v1.36.0", c.KubernetesVersion)
+	}
 
 	if len(c.APIServers) == 0 {
 		return errors.New("no seed apiservers set")
@@ -62,6 +69,10 @@ func (c NodeConfig) Validate() error {
 		if _, _, err := net.SplitHostPort(s); err != nil {
 			return fmt.Errorf("apiservers: %w", err)
 		}
+	}
+
+	if _, err := netip.ParseAddr(c.Address); err != nil {
+		return fmt.Errorf("address: %w", err)
 	}
 
 	if c.Role != RoleControlPlane && c.Role != RoleWorker {
@@ -85,13 +96,12 @@ func (c NodeConfig) Validate() error {
 		}
 	}
 
-	joiningControlPlane := c.Join != nil && c.Role == RoleControlPlane
 	pkiSet := c.PKI != nil
-	if joiningControlPlane && !pkiSet {
-		return errors.New("control plane join needs pki")
+	if c.Role == RoleControlPlane && !pkiSet {
+		return errors.New("control plane bootstrap needs pki")
 	}
-	if !joiningControlPlane && pkiSet {
-		return errors.New("pki can only be set for control plane join")
+	if c.Role != RoleControlPlane && pkiSet {
+		return errors.New("pki can only be set for control plane node")
 	}
 	if pkiSet {
 		return c.PKI.validate()

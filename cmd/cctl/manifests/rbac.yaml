@@ -1,8 +1,6 @@
 # Lets cctl-agent watch the apiserver EndpointSlices using the kubelet's
 # credentials (user system:node:<name>, group system:nodes). The Node
 # authorizer doesn't grant this, so RBAC has to.
-#
-#   kubectl --kubeconfig /etc/kubernetes/admin.conf apply -f deploy/rbac.yaml
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
 metadata:

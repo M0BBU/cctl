@@ -33,6 +33,9 @@ message NodeConfig {
     ControlPlane control_plane = 3;
     Worker worker = 4;
   }
+  // The node's IP on the cluster network. The kubelet registers with it, and
+  // a control plane node's apiserver advertises it.
+  string address = 5;
 }
 
 message ControlPlane {
@@ -40,7 +43,7 @@ message ControlPlane {
     Init init = 1;
     Join join = 2;
   }
-  // Required! if joining control plane node.
+  // The cluster CAs, required for every control plane node.
   PKI pki = 3;
 }
 

@@ -198,7 +198,10 @@ type NodeConfig struct {
 	//
 	//	*NodeConfig_ControlPlane
 	//	*NodeConfig_Worker
-	Role          isNodeConfig_Role `protobuf_oneof:"role"`
+	Role isNodeConfig_Role `protobuf_oneof:"role"`
+	// The node's IP on the cluster network. The kubelet registers with it, and
+	// a control plane node's apiserver advertises it.
+	Address       string `protobuf:"bytes,5,opt,name=address,proto3" json:"address,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -272,6 +275,13 @@ func (x *NodeConfig) GetWorker() *Worker {
 	return nil
 }
 
+func (x *NodeConfig) GetAddress() string {
+	if x != nil {
+		return x.Address
+	}
+	return ""
+}
+
 type isNodeConfig_Role interface {
 	isNodeConfig_Role()
 }
@@ -295,7 +305,7 @@ type ControlPlane struct {
 	//	*ControlPlane_Init
 	//	*ControlPlane_Join
 	Bootstrap isControlPlane_Bootstrap `protobuf_oneof:"bootstrap"`
-	// Required! if joining control plane node.
+	// The cluster CAs, required for every control plane node.
 	Pki           *PKI `protobuf:"bytes,3,opt,name=pki,proto3" json:"pki,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -653,7 +663,7 @@ const file_cctl_agent_v1_agent_proto_rawDesc = "" +
 	"\x12ApplyConfigRequest\x12:\n" +
 	"\vnode_config\x18\x01 \x01(\v2\x19.cctl.agent.v1.NodeConfigR\n" +
 	"nodeConfig\"\x15\n" +
-	"\x13ApplyConfigResponse\"\xd8\x01\n" +
+	"\x13ApplyConfigResponse\"\xf2\x01\n" +
 	"\n" +
 	"NodeConfig\x12-\n" +
 	"\x12kubernetes_version\x18\x01 \x01(\tR\x11kubernetesVersion\x12\x1e\n" +
@@ -661,7 +671,8 @@ const file_cctl_agent_v1_agent_proto_rawDesc = "" +
 	"apiservers\x18\x02 \x03(\tR\n" +
 	"apiservers\x12B\n" +
 	"\rcontrol_plane\x18\x03 \x01(\v2\x1b.cctl.agent.v1.ControlPlaneH\x00R\fcontrolPlane\x12/\n" +
-	"\x06worker\x18\x04 \x01(\v2\x15.cctl.agent.v1.WorkerH\x00R\x06workerB\x06\n" +
+	"\x06worker\x18\x04 \x01(\v2\x15.cctl.agent.v1.WorkerH\x00R\x06worker\x12\x18\n" +
+	"\aaddress\x18\x05 \x01(\tR\aaddressB\x06\n" +
 	"\x04role\"\x97\x01\n" +
 	"\fControlPlane\x12)\n" +
 	"\x04init\x18\x01 \x01(\v2\x13.cctl.agent.v1.InitH\x00R\x04init\x12)\n" +

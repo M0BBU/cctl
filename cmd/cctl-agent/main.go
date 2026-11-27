@@ -60,6 +60,11 @@ func run() error {
 	defer stop()
 
 	proxyAddr := net.JoinHostPort("127.0.0.1", strconv.Itoa(cfg.ProxyPort))
+	p := &apiproxy.Proxy{
+		Addr:      proxyAddr,
+		StatePath: filepath.Join(cfg.StateDir, "apiservers.json"),
+		Log:       log.With("component", "apiproxy"),
+	}
 	r := &agent.Reconciler{
 		ConfigPath: filepath.Join(cfg.StateDir, "node.json"),
 		Kubeadm: &agent.KubeadmCLI{
@@ -71,7 +76,8 @@ func run() error {
 			Dir: cfg.BinDir,
 			Log: log.With("component", "binaries"),
 		},
-		Log: log.With("component", "reconciler"),
+		SeedAPIServers: p.SetSeeds,
+		Log:            log.With("component", "reconciler"),
 	}
 	a := &agent.Agent{
 		Addr:       cfg.Listen,
@@ -81,15 +87,9 @@ func run() error {
 		Log:        log,
 		Reconciler: r,
 	}
-	p := &apiproxy.Proxy{
-		Addr:       proxyAddr,
-		APIServers: cfg.APIServers,
-		StatePath:  filepath.Join(cfg.StateDir, "apiservers.json"),
-		Log:        log.With("component", "apiproxy"),
-	}
 	w := &apiwatch.Watcher{
 		Kubeconfig: cfg.Kubeconfig,
-		OnChange:   p.SetAPIServers,
+		OnChange:   p.SetDiscovered,
 		Log:        log.With("component", "apiwatch"),
 	}
 	servers := []func(context.Context) error{

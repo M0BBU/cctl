@@ -19,9 +19,6 @@ func writeConfig(t *testing.T, s string) string {
 func TestLoadConfig(t *testing.T) {
 	path := writeConfig(t, `
 listen: 0.0.0.0:9090
-apiservers:
-  - 10.0.0.1:6443
-  - 10.0.0.2:6443
 kubeconfig: /etc/kubernetes/admin.conf
 `)
 	got, err := loadConfig(path)
@@ -31,7 +28,6 @@ kubeconfig: /etc/kubernetes/admin.conf
 	want := Config{
 		Listen:     "0.0.0.0:9090",
 		ProxyPort:  7045,
-		APIServers: []string{"10.0.0.1:6443", "10.0.0.2:6443"},
 		Kubeconfig: "/etc/kubernetes/admin.conf",
 		BinDir:     "/opt/cctl",
 		StateDir:   "/var/lib/cctl-agent",
@@ -56,7 +52,6 @@ func TestLoadConfigInvalid(t *testing.T) {
 		"unknown field": "lisen: 127.0.0.1:9090\n",
 		"bad port":      "proxyPort: 70000\n",
 		"bad listen":    "listen: 9090\n",
-		"bad apiserver": "apiservers: [10.0.0.1]\n",
 		"no kubeconfig": "kubeconfig: \"\"\n",
 		"no binDir":     "binDir: \"\"\n",
 		"no stateDir":   "stateDir: \"\"\n",

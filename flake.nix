@@ -12,8 +12,26 @@
       system:
       let
         pkgs = nixpkgs.legacyPackages.${system};
+
+        # Upstream's manifest, committed as is so `go build` can embed it.
+        # To bump it: change the version, clear the hash, and paste in the
+        # one nix prints.
+        flannelManifest = pkgs.fetchurl {
+          url = "https://github.com/flannel-io/flannel/releases/download/v0.28.11/kube-flannel.yml";
+          hash = "sha256-vJ5UYsjQnuedW/Kc79njGm2hCfvevDWMypV9TqAygTM=";
+        };
       in
       {
+        # `nix run .#update-manifests`, from the repo root.
+        apps.update-manifests = {
+          type = "app";
+          program = toString (
+            pkgs.writeShellScript "update-manifests" ''
+              install -m 0644 ${flannelManifest} cmd/cctl/manifests/flannel.yaml
+            ''
+          );
+        };
+
         devShells.default = pkgs.mkShell {
           packages = with pkgs; [
             go

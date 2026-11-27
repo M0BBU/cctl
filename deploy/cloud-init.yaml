@@ -42,9 +42,15 @@ write_files:
     content: |
       APT::Periodic::Update-Package-Lists "1";
       APT::Periodic::Unattended-Upgrade "1";
+  - path: /etc/modules-load.d/k8s.conf
+    content: |
+      overlay
+      br_netfilter
   - path: /etc/sysctl.d/99-containerd.conf
     content: |
       net.ipv4.ip_forward = 1
+      net.bridge.bridge-nf-call-iptables = 1
+      net.bridge.bridge-nf-call-ip6tables = 1
   - path: /etc/crictl.yaml
     content: |
       runtime-endpoint: unix:///run/containerd/containerd.sock
@@ -56,7 +62,10 @@ runcmd:
   - systemctl restart ssh
   - systemctl enable --now fail2ban
   - systemctl restart fail2ban
-  # Enable IPv4 forwarding
+  # Kernel modules and sysctls for kubernetes networking. br_netfilter must be
+  # loaded before the bridge sysctls can be set.
+  - modprobe overlay
+  - modprobe br_netfilter
   - sysctl --system
   # containerd 2.x from Docker's repo
   - install -m 0755 -d /etc/apt/keyrings
@@ -71,3 +80,7 @@ runcmd:
   - systemctl restart containerd
   # crictl from the GitHub release (no extra apt repo)
   - VERSION=v1.36.0 && ARCH=$(dpkg --print-architecture) && curl -fsSL https://github.com/kubernetes-sigs/cri-tools/releases/download/$VERSION/crictl-$VERSION-linux-$ARCH.tar.gz | tar -xz -C /usr/local/bin
+  # Standard CNI plugins (loopback, bridge, host-local, portmap), which flannel's config uses
+  - VERSION=v1.10.0 && ARCH=$(dpkg --print-architecture) && mkdir -p /opt/cni/bin && curl -fsSL https://github.com/containernetworking/plugins/releases/download/$VERSION/cni-plugins-linux-$ARCH-$VERSION.tgz | tar -xz -C /opt/cni/bin
+  # cctl-agent and the kubelet unit, after containerd is up
+  - curl -fsSL https://github.com/M0BBU/cctl/releases/download/v0.1.0/install.sh | sh
