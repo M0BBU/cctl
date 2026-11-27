@@ -32,6 +32,38 @@
           );
         };
 
+        # `nix run .#release -- v0.1.0` tags origin/main and pushes the tag,
+        # which starts .github/workflows/release.yml.
+        apps.release = {
+          type = "app";
+          program = toString (
+            pkgs.writeShellScript "release" ''
+              set -eu
+              version=''${1:?usage: nix run .#release -- v0.1.0}
+              case $version in
+              v[0-9]*.[0-9]*.[0-9]*) ;;
+              *)
+                echo "release: version must look like v0.1.0" >&2
+                exit 1
+                ;;
+              esac
+              if [ -n "$(git status --porcelain)" ]; then
+                echo "release: commit or stash your changes first" >&2
+                exit 1
+              fi
+              git fetch --quiet origin main
+              if [ "$(git rev-parse HEAD)" != "$(git rev-parse origin/main)" ]; then
+                echo "release: HEAD isn't origin/main, push it first" >&2
+                exit 1
+              fi
+              ${pkgs.go}/bin/go test ./...
+              git tag "$version"
+              git push origin "$version"
+              echo "Watch the release build at https://github.com/M0BBU/cctl/actions"
+            ''
+          );
+        };
+
         devShells.default = pkgs.mkShell {
           packages = with pkgs; [
             go
