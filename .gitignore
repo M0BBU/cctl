@@ -1,6 +1,7 @@
 /bin/
 .direnv/
 deploy/*.local.yaml
+deploy/rebuild.sh
 /pki/
 /secrets.yaml
 /kubeconfig
