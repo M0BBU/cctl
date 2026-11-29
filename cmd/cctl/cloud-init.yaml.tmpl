@@ -1,13 +1,14 @@
 #cloud-config
-# Example node setup. Copy to deploy/cloud-init.local.yaml (gitignored) and
-# fill in your user, SSH key and SSH port.
+# Setup for a cluster's first node, on Debian, from cctl gen cloud-init.
 users:
-  - name: admin
+  - name: {{ .User }}
     groups: sudo
     shell: /bin/bash
     sudo: "ALL=(ALL) NOPASSWD:ALL"
     ssh_authorized_keys:
-      - ssh-ed25519 AAAA... you@example.com
+{{- range .AuthorizedKeys }}
+      - {{ printf "%q" . }}
+{{- end }}
 
 disable_root: true
 ssh_pwauth: false
@@ -25,16 +26,15 @@ packages:
 write_files:
   - path: /etc/ssh/sshd_config.d/99-hardening.conf
     content: |
-      Port 2222
       PasswordAuthentication no
       KbdInteractiveAuthentication no
       PermitRootLogin no
-      AllowUsers admin
+      AllowUsers {{ .User }}
   - path: /etc/fail2ban/jail.local
     content: |
       [sshd]
       enabled = true
-      port = 2222
+      port = ssh
       backend = systemd
       maxretry = 10
       bantime = 10m
@@ -58,7 +58,7 @@ write_files:
       timeout: 10
 
 runcmd:
-  # SSH on 2222
+  # Pick up the sshd hardening
   - systemctl restart ssh
   - systemctl enable --now fail2ban
   - systemctl restart fail2ban
@@ -83,4 +83,4 @@ runcmd:
   # Standard CNI plugins (loopback, bridge, host-local, portmap), which flannel's config uses
   - VERSION=v1.10.0 && ARCH=$(dpkg --print-architecture) && mkdir -p /opt/cni/bin && curl -fsSL https://github.com/containernetworking/plugins/releases/download/$VERSION/cni-plugins-linux-$ARCH-$VERSION.tgz | tar -xz -C /opt/cni/bin
   # cctl-agent and the kubelet unit, after containerd is up
-  - curl -fsSL https://github.com/M0BBU/cctl/releases/download/v0.1.0/install.sh | sh
+  - curl -fsSL https://github.com/M0BBU/cctl/releases/download/{{ .AgentVersion }}/install.sh | sh

@@ -16,11 +16,11 @@ import (
 	"k8s.io/apimachinery/pkg/util/wait"
 
 	agentv1 "github.com/M0BBU/cctl/gen/cctl/agent/v1"
+	"github.com/M0BBU/cctl/internal/clusterconfig"
 )
 
 const (
-	_defaultKubernetesVersion = "v1.36.0"
-	_apiserverPort            = "6443"
+	_apiserverPort = "6443"
 	// _podCIDR is the network in manifests/flannel.yaml. Hardcoded so that
 	// they match.
 	_podCIDR = "10.244.0.0/16"
@@ -30,21 +30,25 @@ const (
 	_retryInterval = 5 * time.Second
 )
 
-const _initUsage = `usage: cctl init --host <ssh-host> --address <ip> [flags]
+const _initUsage = `usage: cctl init --host <ssh-host> --address <node-ip> [flags]
 
 Bootstraps the first node in a cluster (akin to kubeadm init). Uses ssh for
 authentication.
 
---host is anything that ssh accepts.
+The cluster comes from cluster.yaml, the bootstrap config:
+
+  name: home                     # names the cluster in the kubeconfig
+  kubernetesVersion: v1.36.0
+  agentVersion: v0.1.0           # the cctl-agent release cloud-init installs
 
 flags:
 `
 
 func initCmd(args []string) error {
 	fs := newFlagSet("cctl init", _initUsage)
-	host := fs.String("host", "", "the node to bootstrap, as ssh accepts it (required)")
-	address := fs.String("address", "", "the node's IP on the cluster network (required)")
-	kubernetesVersion := fs.String("kubernetes-version", _defaultKubernetesVersion, "kubernetes version")
+	hostFlag := fs.String("host", "", "the first node, as [ssh://][user@]host[:port]; the user defaults to "+_sshUser+" (required)")
+	address := fs.String("address", "", "the first node's IP on the cluster network (required)")
+	clusterPath := fs.String("cluster", "cluster.yaml", "the bootstrap config")
 	secretsPath := fs.String("secrets", "secrets.yaml", "the cluster's CAs, from cctl gen secrets")
 	kubeconfigPath := fs.String("kubeconfig", "kubeconfig", "where to write the admin kubeconfig")
 	if err := fs.Parse(args); err != nil {
@@ -53,14 +57,23 @@ func initCmd(args []string) error {
 	if fs.NArg() > 0 {
 		return fmt.Errorf("unexpected arguments: %s", strings.Join(fs.Args(), " "))
 	}
-	if *host == "" {
+	if *hostFlag == "" {
 		return errors.New("--host is required")
 	}
 	if net.ParseIP(*address) == nil {
 		return fmt.Errorf("--address needs an IP, got %q", *address)
 	}
 
-	pki, err := loadSecrets(*secretsPath)
+	cluster, err := clusterconfig.Load(*clusterPath)
+	if err != nil {
+		return err
+	}
+	host := strings.TrimPrefix(*hostFlag, "ssh://")
+	if !strings.Contains(host, "@") {
+		host = _sshUser + "@" + host
+	}
+
+	secrets, err := loadSecrets(*secretsPath)
 	if errors.Is(err, os.ErrNotExist) {
 		return fmt.Errorf("no %s: create one with `cctl gen secrets`", *secretsPath)
 	}
@@ -71,13 +84,13 @@ func initCmd(args []string) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
 
-	node, err := dialSSH(*host)
+	node, err := dialSSH(host)
 	if err != nil {
 		return err
 	}
 	defer node.Close()
 
-	kubeconfig, err := newAdminKubeconfig(pki.Ca, "https://"+_apiserverAddr)
+	kubeconfig, err := newAdminKubeconfig(cluster.Name, secrets.PKI.Ca, "https://"+_apiserverAddr)
 	if err != nil {
 		return fmt.Errorf("admin kubeconfig: %w", err)
 	}
@@ -89,7 +102,7 @@ func initCmd(args []string) error {
 	defer cancel()
 	_, err = agentClient(node).ApplyConfig(applyCtx, connect.NewRequest(&agentv1.ApplyConfigRequest{
 		NodeConfig: &agentv1.NodeConfig{
-			KubernetesVersion: *kubernetesVersion,
+			KubernetesVersion: cluster.KubernetesVersion,
 			// First node seeds its proxy with its own apiserver.
 			Apiservers: []string{net.JoinHostPort(*address, _apiserverPort)},
 			Address:    *address,
@@ -100,15 +113,15 @@ func initCmd(args []string) error {
 							PodCidr: _podCIDR,
 						},
 					},
-					Pki: pki,
+					Pki: secrets.PKI,
 				},
 			},
 		},
 	}))
 	if err != nil {
-		return fmt.Errorf("send config to the agent on %s: %w", *host, err)
+		return fmt.Errorf("send config to the agent on %s: %w", host, err)
 	}
-	fmt.Printf("Sent init config to %s\n", *host)
+	fmt.Printf("Sent init config to %s\n", host)
 
 	dyn, disco, err := kubeClients(node, kubeconfig)
 	if err != nil {
@@ -118,6 +131,9 @@ func initCmd(args []string) error {
 	var lastErr error
 	err = wait.PollUntilContextTimeout(ctx, _retryInterval, _initTimeout, true, func(ctx context.Context) (bool, error) {
 		err := applyManifests(ctx, dyn, disco)
+		if err == nil {
+			err = applyClusterConfig(ctx, dyn, cluster)
+		}
 		if err == nil || wrongCA(err) {
 			return true, err
 		}
@@ -128,7 +144,7 @@ func initCmd(args []string) error {
 		return false, nil
 	})
 	if wrongCA(err) {
-		return fmt.Errorf("the cluster on %s was initialized with different CAs than the ones in %s: %w", *host, *secretsPath, err)
+		return fmt.Errorf("the cluster on %s was initialized with different CAs than the ones in %s: %w", host, *secretsPath, err)
 	}
 	if err != nil {
 		return fmt.Errorf("control plane not ready, check `journalctl -u cctl-agent` on the node: %w", errors.Join(err, lastErr))
@@ -138,10 +154,10 @@ func initCmd(args []string) error {
 
 The kubeconfig points at 127.0.0.1, so reach the apiserver through an SSH tunnel:
 
-  ssh -N -L 6443:%s %s &
+  ssh -N -L 6443:%s ssh://%s &
   export KUBECONFIG=%s
   kubectl get nodes
-`, *host, _apiserverAddr, *host, *kubeconfigPath)
+`, host, _apiserverAddr, host, *kubeconfigPath)
 	return nil
 }
 

@@ -5,6 +5,7 @@ import (
 	"crypto/rsa"
 	"crypto/x509"
 	"crypto/x509/pkix"
+	"encoding/json"
 	"encoding/pem"
 	"fmt"
 	"os"
@@ -21,19 +22,30 @@ import (
 )
 
 const (
-	_clusterName = "cctl"
-	_adminUser   = "cctl-admin"
+	_adminUser = "cctl-admin"
 
 	_keyBits            = 2048
 	_clientCertLifetime = 365 * 24 * time.Hour
 )
 
-func saveSecrets(path string, pki *agentv1.PKI) error {
-	data, err := protojson.Marshal(pki)
+// clusterSecrets is secrets.yaml: everything secret about a cluster.
+type clusterSecrets struct {
+	// PKI is the cluster's CAs, which every control plane node gets.
+	PKI *agentv1.PKI
+}
+
+// secretsFile is how clusterSecrets is laid out in the file. PKI is protojson.
+type secretsFile struct {
+	PKI json.RawMessage `json:"pki"`
+}
+
+func saveSecrets(path string, secrets *clusterSecrets) error {
+	pki, err := protojson.Marshal(secrets.PKI)
 	if err != nil {
 		return err
 	}
-	if data, err = yaml.JSONToYAML(data); err != nil {
+	data, err := yaml.Marshal(secretsFile{PKI: pki})
+	if err != nil {
 		return err
 	}
 	f, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
@@ -48,17 +60,17 @@ func saveSecrets(path string, pki *agentv1.PKI) error {
 }
 
 // loadSecrets reads the secrets file saveSecrets wrote.
-func loadSecrets(path string) (*agentv1.PKI, error) {
+func loadSecrets(path string) (*clusterSecrets, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return nil, err
 	}
-	data, err = yaml.YAMLToJSON(data)
-	if err != nil {
+	var file secretsFile
+	if err := yaml.UnmarshalStrict(data, &file); err != nil {
 		return nil, fmt.Errorf("parse %s: %w", path, err)
 	}
 	var pki agentv1.PKI
-	if err := protojson.Unmarshal(data, &pki); err != nil {
+	if err := protojson.Unmarshal(file.PKI, &pki); err != nil {
 		return nil, fmt.Errorf("parse %s: %w", path, err)
 	}
 	for _, pair := range []*agentv1.KeyPair{
@@ -71,28 +83,31 @@ func loadSecrets(path string) (*agentv1.PKI, error) {
 			return nil, fmt.Errorf("%s is missing a cert or key", path)
 		}
 	}
-	return &pki, nil
+	return &clusterSecrets{PKI: &pki}, nil
 }
 
-func newAdminKubeconfig(ca *agentv1.KeyPair, server string) ([]byte, error) {
+// newAdminKubeconfig names its entries after the cluster, so that kubeconfigs
+// of different clusters can be merged.
+func newAdminKubeconfig(cluster string, ca *agentv1.KeyPair, server string) ([]byte, error) {
 	admin, err := newClientCert(ca, _adminUser, "kubeadm:cluster-admins")
 	if err != nil {
 		return nil, err
 	}
+	user := cluster + "-admin"
 	cfg := clientcmdapi.NewConfig()
-	cfg.Clusters[_clusterName] = &clientcmdapi.Cluster{
+	cfg.Clusters[cluster] = &clientcmdapi.Cluster{
 		Server:                   server,
 		CertificateAuthorityData: []byte(ca.Cert),
 	}
-	cfg.AuthInfos[_adminUser] = &clientcmdapi.AuthInfo{
+	cfg.AuthInfos[user] = &clientcmdapi.AuthInfo{
 		ClientCertificateData: []byte(admin.Cert),
 		ClientKeyData:         []byte(admin.Key),
 	}
-	cfg.Contexts[_clusterName] = &clientcmdapi.Context{
-		Cluster:  _clusterName,
-		AuthInfo: _adminUser,
+	cfg.Contexts[cluster] = &clientcmdapi.Context{
+		Cluster:  cluster,
+		AuthInfo: user,
 	}
-	cfg.CurrentContext = _clusterName
+	cfg.CurrentContext = cluster
 	return clientcmd.Write(*cfg)
 }
 

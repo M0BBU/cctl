@@ -5,3 +5,4 @@ deploy/rebuild.sh
 /pki/
 /secrets.yaml
 /kubeconfig
+/cluster.yaml

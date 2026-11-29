@@ -14,7 +14,7 @@ import (
 
 func TestLoadSecretsIncomplete(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "secrets.yaml")
-	if err := os.WriteFile(path, []byte("ca:\n  cert: x\n"), 0o600); err != nil {
+	if err := os.WriteFile(path, []byte("pki:\n  ca:\n    cert: x\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := loadSecrets(path); err == nil {
@@ -27,7 +27,7 @@ func TestNewAdminKubeconfig(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	data, err := newAdminKubeconfig(ca, "https://127.0.0.1:6443")
+	data, err := newAdminKubeconfig("test", ca, "https://127.0.0.1:6443")
 	if err != nil {
 		t.Fatal(err)
 	}

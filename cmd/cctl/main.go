@@ -23,7 +23,7 @@ const usage = `usage: cctl <command> [flags]
 
 commands:
   version   print the cctl version
-  gen       generate a new cluster's secrets
+  gen       generate a new cluster's secrets, or its first node's cloud-init
   init      bootstrap the first control plane node of a new cluster
   status    query a node agent's status
 `
