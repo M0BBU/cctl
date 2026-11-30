@@ -8,6 +8,8 @@ import (
 	"os"
 
 	"sigs.k8s.io/yaml"
+
+	"github.com/M0BBU/cctl/internal/agent"
 )
 
 // Config is the config for cctl-agent.
@@ -51,7 +53,7 @@ func defaultConfig() Config {
 		ProxyPort:  7045,
 		Kubeconfig: "/etc/kubernetes/kubelet.conf",
 		BinDir:     "/opt/cctl",
-		StateDir:   "/var/lib/cctl-agent",
+		StateDir:   agent.DefaultStateDir,
 	}
 }
 

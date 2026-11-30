@@ -49,7 +49,7 @@ func (w *Watcher) Run(ctx context.Context) error {
 			w.Log.Warn("listing endpointslices", "err", err)
 			return
 		}
-		addrs := apiservers(slices)
+		addrs := APIServers(slices)
 		if len(addrs) == 0 {
 			w.Log.Warn("no ready apiserver endpoints; keeping previous list")
 			return
@@ -102,9 +102,9 @@ func (w *Watcher) client(ctx context.Context) (kubernetes.Interface, error) {
 	return kubernetes.NewForConfig(cfg)
 }
 
-// apiservers flattens EndpointSlices into ready host:port addresses for the
+// APIServers flattens EndpointSlices into ready host:port addresses for the
 // "https" port.
-func apiservers(slices []*discoveryv1.EndpointSlice) []string {
+func APIServers(slices []*discoveryv1.EndpointSlice) []string {
 	var out []string
 	for _, s := range slices {
 		port := httpsPort(s)

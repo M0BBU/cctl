@@ -66,7 +66,7 @@ func run() error {
 		Log:       log.With("component", "apiproxy"),
 	}
 	r := &agent.Reconciler{
-		ConfigPath: filepath.Join(cfg.StateDir, "node.json"),
+		ConfigPath: filepath.Join(cfg.StateDir, agent.NodeConfigFile),
 		Kubeadm: &agent.KubeadmCLI{
 			Dir:      cfg.BinDir,
 			Endpoint: proxyAddr,

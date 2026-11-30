@@ -1,13 +1,15 @@
 #cloud-config
-# Setup for a cluster's first node, on Debian, from cctl gen cloud-init.
+# Setup for a cluster's node, on Debian.
 users:
   - name: {{ .User }}
     groups: sudo
     shell: /bin/bash
     sudo: "ALL=(ALL) NOPASSWD:ALL"
+{{- if .AuthorizedKeys }}
     ssh_authorized_keys:
 {{- range .AuthorizedKeys }}
       - {{ printf "%q" . }}
+{{- end }}
 {{- end }}
 
 disable_root: true
@@ -56,6 +58,12 @@ write_files:
       runtime-endpoint: unix:///run/containerd/containerd.sock
       image-endpoint: unix:///run/containerd/containerd.sock
       timeout: 10
+{{- if .NodeConfig }}
+  # The config cctl-agent starts with, which makes the node join by itself.
+  - path: {{ .NodeConfigPath }}
+    permissions: "0600"
+    content: {{ printf "%q" .NodeConfig }}
+{{- end }}
 
 runcmd:
   # Pick up the sshd hardening

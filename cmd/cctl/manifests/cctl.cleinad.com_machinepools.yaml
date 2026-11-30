@@ -68,56 +68,29 @@ spec:
                       Spec is the spec of the machines the pool creates. A change to it only
                       reaches the machines created afterwards.
                     properties:
-                      kubernetesVersion:
-                        description: |-
-                          KubernetesVersion is the version the machine should run, such as
-                          v1.36.0. Changing it upgrades the machine in place.
-                        pattern: ^v\d+\.\d+\.\d+$
+                      image:
+                        description: Image is the server's image, such as debian-13.
+                        minLength: 1
                         type: string
-                      provider:
-                        description: |-
-                          Provider says where a machine's server comes from. Exactly one field is
-                          set.
-                        maxProperties: 1
-                        minProperties: 1
-                        properties:
-                          hetzner:
-                            description: |-
-                              HetznerProvider is a Hetzner Cloud server. The controller creates it unless
-                              a server with the machine's name already exists, and deletes it with the
-                              machine.
-                            properties:
-                              image:
-                                description: Image is the server's image, such as
-                                  debian-13.
-                                minLength: 1
-                                type: string
-                              location:
-                                description: Location is the server's location, such
-                                  as hil.
-                                minLength: 1
-                                type: string
-                              serverType:
-                                description: ServerType is the server's type, such
-                                  as cpx21.
-                                minLength: 1
-                                type: string
-                            required:
-                            - image
-                            - location
-                            - serverType
-                            type: object
-                        type: object
+                      location:
+                        description: Location is the server's location, such as hil.
+                        minLength: 1
+                        type: string
                       role:
                         description: Role is what a machine does in the cluster.
                         enum:
                         - control-plane
                         - worker
                         type: string
+                      serverType:
+                        description: ServerType is the server's type, such as cpx21.
+                        minLength: 1
+                        type: string
                     required:
-                    - kubernetesVersion
-                    - provider
+                    - image
+                    - location
                     - role
+                    - serverType
                     type: object
                 required:
                 - spec

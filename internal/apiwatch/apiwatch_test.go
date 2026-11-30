@@ -17,9 +17,9 @@ func TestAPIServers(t *testing.T) {
 			{Addresses: []string{"10.0.0.3"}, Conditions: discoveryv1.EndpointConditions{Ready: ptr.To(false)}},
 		},
 	}}
-	got := apiservers(in)
+	got := APIServers(in)
 	want := []string{"10.0.0.1:6443", "10.0.0.2:6443"}
 	if !slices.Equal(got, want) {
-		t.Fatalf("apiservers() = %v, want %v", got, want)
+		t.Fatalf("APIServers() = %v, want %v", got, want)
 	}
 }

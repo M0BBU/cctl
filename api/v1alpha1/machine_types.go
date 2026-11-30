@@ -14,19 +14,12 @@ const (
 	RoleWorker       Role = "worker"
 )
 
-// Provider says where a machine's server comes from. Exactly one field is
-// set.
-//
-// +kubebuilder:validation:MinProperties=1
-// +kubebuilder:validation:MaxProperties=1
-type Provider struct {
-	Hetzner *HetznerProvider `json:"hetzner,omitempty"`
-}
-
-// HetznerProvider is a Hetzner Cloud server. The controller creates it unless
-// a server with the machine's name already exists, and deletes it with the
-// machine.
-type HetznerProvider struct {
+// MachineSpec is the machine that's wanted. Its server comes from the
+// cluster's provider, and is described in that provider's terms. It says
+// nothing of versions: a machine starts on the cluster's ClusterVersion, and
+// is upgraded through its node.
+type MachineSpec struct {
+	Role Role `json:"role"`
 	// ServerType is the server's type, such as cpx21.
 	//
 	// +kubebuilder:validation:MinLength=1
@@ -39,17 +32,6 @@ type HetznerProvider struct {
 	//
 	// +kubebuilder:validation:MinLength=1
 	Location string `json:"location"`
-}
-
-// MachineSpec is the machine that's wanted.
-type MachineSpec struct {
-	Role Role `json:"role"`
-	// KubernetesVersion is the version the machine should run, such as
-	// v1.36.0. Changing it upgrades the machine in place.
-	//
-	// +kubebuilder:validation:Pattern=`^v\d+\.\d+\.\d+$`
-	KubernetesVersion string   `json:"kubernetesVersion"`
-	Provider          Provider `json:"provider"`
 }
 
 // The conditions of a machine. Each has one writer.
@@ -74,9 +56,6 @@ type MachineStatus struct {
 	Address string `json:"address,omitempty"`
 	// NodeName is the machine's node, once it has joined.
 	NodeName string `json:"nodeName,omitempty"`
-	// KubernetesVersion is the version the machine runs, as its node reports
-	// it. It trails spec.kubernetesVersion during an upgrade.
-	KubernetesVersion string `json:"kubernetesVersion,omitempty"`
 	// Conditions say how the machine is doing, and why. Each condition's
 	// observedGeneration is the spec it was judged against.
 	//
@@ -93,7 +72,6 @@ type MachineStatus struct {
 // +kubebuilder:subresource:status
 // +kubebuilder:resource:scope=Cluster
 // +kubebuilder:printcolumn:name="Role",type=string,JSONPath=`.spec.role`
-// +kubebuilder:printcolumn:name="Version",type=string,JSONPath=`.spec.kubernetesVersion`
 // +kubebuilder:printcolumn:name="Ready",type=string,JSONPath=`.status.conditions[?(@.type=="Ready")].status`
 // +kubebuilder:printcolumn:name="Node",type=string,JSONPath=`.status.nodeName`
 // +kubebuilder:printcolumn:name="Age",type=date,JSONPath=`.metadata.creationTimestamp`
@@ -101,8 +79,7 @@ type Machine struct {
 	metav1.TypeMeta   `json:",inline"`
 	metav1.ObjectMeta `json:"metadata,omitempty"`
 
-	// +kubebuilder:validation:XValidation:rule="self.role == oldSelf.role",message="role can't change"
-	// +kubebuilder:validation:XValidation:rule="self.provider == oldSelf.provider",message="provider can't change"
+	// +kubebuilder:validation:XValidation:rule="self == oldSelf",message="a machine's spec can't change"
 	Spec   MachineSpec   `json:"spec"`
 	Status MachineStatus `json:"status,omitempty"`
 }

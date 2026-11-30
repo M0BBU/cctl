@@ -16,6 +16,7 @@ import (
 	"k8s.io/apimachinery/pkg/util/wait"
 
 	agentv1 "github.com/M0BBU/cctl/gen/cctl/agent/v1"
+	"github.com/M0BBU/cctl/internal/cloudinit"
 	"github.com/M0BBU/cctl/internal/clusterconfig"
 )
 
@@ -40,13 +41,17 @@ The cluster comes from cluster.yaml, the bootstrap config:
   name: home                     # names the cluster in the kubeconfig
   kubernetesVersion: v1.36.0
   agentVersion: v0.1.0           # the cctl-agent release cloud-init installs
+  networkCIDR: 10.0.0.0/16       # the cluster network, which every node is on
+  provider:
+    hetzner:
+      network: home              # the private network the servers are attached to
 
 flags:
 `
 
 func initCmd(args []string) error {
 	fs := newFlagSet("cctl init", _initUsage)
-	hostFlag := fs.String("host", "", "the first node, as [ssh://][user@]host[:port]; the user defaults to "+_sshUser+" (required)")
+	hostFlag := fs.String("host", "", "the first node, as [ssh://][user@]host[:port]; the user defaults to "+cloudinit.User+" (required)")
 	address := fs.String("address", "", "the first node's IP on the cluster network (required)")
 	clusterPath := fs.String("cluster", "cluster.yaml", "the bootstrap config")
 	secretsPath := fs.String("secrets", "secrets.yaml", "the cluster's CAs, from cctl gen secrets")
@@ -70,7 +75,7 @@ func initCmd(args []string) error {
 	}
 	host := strings.TrimPrefix(*hostFlag, "ssh://")
 	if !strings.Contains(host, "@") {
-		host = _sshUser + "@" + host
+		host = cloudinit.User + "@" + host
 	}
 
 	secrets, err := loadSecrets(*secretsPath)

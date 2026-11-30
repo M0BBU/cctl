@@ -17,12 +17,24 @@ const (
 	RoleWorker       Role = "worker"
 )
 
+const (
+	// DefaultStateDir is where cctl-agent keeps its state, unless its config
+	// says otherwise.
+	DefaultStateDir = "/var/lib/cctl-agent"
+	// NodeConfigFile is the file in the state dir that holds the NodeConfig.
+	NodeConfigFile = "node.json"
+)
+
 // NodeConfig is the desired state of a node, and the format it is stored in.
 type NodeConfig struct {
 	KubernetesVersion string   `json:"kubernetesVersion"`
 	APIServers        []string `json:"apiservers"`
-	// Address is the node's IP on the cluster network.
+	// Address is the node's IP on the cluster network. A joining node can
+	// leave it empty and set Network.
 	Address string `json:"address"`
+	// Network is the cluster network, as a CIDR such as 10.0.0.0/16. A joining
+	// node with no address uses the one it has in this network.
+	Network string `json:"network,omitempty"`
 	Role    Role   `json:"role"`
 	// Either Init or Join is set.
 	Init *Init `json:"init,omitempty"`
@@ -71,8 +83,18 @@ func (c NodeConfig) Validate() error {
 		}
 	}
 
-	if _, err := netip.ParseAddr(c.Address); err != nil {
-		return fmt.Errorf("address: %w", err)
+	if c.Address == "" && (c.Join == nil || c.Network == "") {
+		return errors.New("no address set, and only a joining node with a network can find its own")
+	}
+	if c.Address != "" {
+		if _, err := netip.ParseAddr(c.Address); err != nil {
+			return fmt.Errorf("address: %w", err)
+		}
+	}
+	if c.Network != "" {
+		if _, err := netip.ParsePrefix(c.Network); err != nil {
+			return fmt.Errorf("network: %w", err)
+		}
 	}
 
 	if c.Role != RoleControlPlane && c.Role != RoleWorker {

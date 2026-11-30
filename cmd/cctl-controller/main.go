@@ -1,20 +1,25 @@
-// Command cctl-controller reconciles a cluster's machines.
 package main
 
 import (
+	"context"
 	"flag"
 	"fmt"
 	"log/slog"
 	"os"
 
 	"github.com/go-logr/logr"
+	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	clientgoscheme "k8s.io/client-go/kubernetes/scheme"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/cache"
+	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	cctlv1alpha1 "github.com/M0BBU/cctl/api/v1alpha1"
+	"github.com/M0BBU/cctl/internal/clusterconfig"
 	"github.com/M0BBU/cctl/internal/controller"
+	"github.com/M0BBU/cctl/internal/provider"
+	"github.com/M0BBU/cctl/internal/provider/hetzner"
 )
 
 // version is set at build time with -ldflags "-X main.version=...".
@@ -56,17 +61,69 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	pools := &controller.MachinePoolReconciler{Client: mgr.GetClient(), APIReader: mgr.GetAPIReader()}
+
+	pools := &controller.MachinePoolReconciler{
+		Client: mgr.GetClient(),
+		APIReader: mgr.GetAPIReader(),
+	}
 	if err := pools.SetupWithManager(mgr); err != nil {
 		return err
 	}
-	if err := (&controller.MachineReconciler{Client: mgr.GetClient()}).SetupWithManager(mgr); err != nil {
+
+	ctx := ctrl.SetupSignalHandler()
+	cluster, err := loadCluster(ctx, mgr.GetAPIReader())
+	if err != nil {
 		return err
 	}
-	if err := (&controller.UpgradeReconciler{Client: mgr.GetClient()}).SetupWithManager(mgr); err != nil {
+	provider, err := newProvider(cluster)
+	if err != nil {
+		return err
+	}
+	machines := &controller.MachineReconciler{
+		Client:      mgr.GetClient(),
+		APIReader:   mgr.GetAPIReader(),
+		Provider:    provider,
+		NetworkCIDR: cluster.NetworkCIDR,
+	}
+	if err := machines.SetupWithManager(mgr); err != nil {
+		return err
+	}
+
+	upgrader := &controller.UpgradeReconciler{
+		Client: mgr.GetClient(),
+	}
+	if err := upgrader.SetupWithManager(mgr); err != nil {
 		return err
 	}
 
 	ctrl.Log.Info("starting cctl-controller", "version", version)
-	return mgr.Start(ctrl.SetupSignalHandler())
+	return mgr.Start(ctx)
+}
+
+// loadCluster returns the config that cctl init stored in the cluster.
+func loadCluster(ctx context.Context, reader client.Reader) (*clusterconfig.Config, error) {
+	var configMap corev1.ConfigMap
+	key := client.ObjectKey{
+		Namespace: clusterconfig.Namespace,
+		Name: clusterconfig.ConfigMap,
+	}
+	if err := reader.Get(ctx, key, &configMap); err != nil {
+		return nil, err
+	}
+
+	cluster, err := clusterconfig.Parse([]byte(configMap.Data[clusterconfig.Key]))
+	if err != nil {
+		return nil, fmt.Errorf("ConfigMap %s: %w", clusterconfig.ConfigMap, err)
+	}
+	return cluster, nil
+}
+
+// newProvider returns the provider the cluster's hosts come from.
+func newProvider(cluster *clusterconfig.Config) (provider.Provider, error) {
+	switch p := cluster.Provider; {
+	case p.Hetzner != nil:
+		return hetzner.New(p.Hetzner.Network)
+	default:
+		return nil, fmt.Errorf("ConfigMap %s: no provider", clusterconfig.ConfigMap)
+	}
 }

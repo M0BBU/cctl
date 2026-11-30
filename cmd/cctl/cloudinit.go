@@ -2,28 +2,20 @@ package main
 
 import (
 	"bytes"
-	_ "embed"
 	"errors"
 	"fmt"
 	"os"
-	"text/template"
 
 	"golang.org/x/crypto/ssh"
-	"sigs.k8s.io/yaml"
 
+	"github.com/M0BBU/cctl/internal/cloudinit"
 	"github.com/M0BBU/cctl/internal/clusterconfig"
 )
-
-//go:embed cloud-init.yaml.tmpl
-var _cloudInit string
-
-// _sshUser is the login that cloud-init creates on a node.
-const _sshUser = "admin"
 
 const _genCloudInitUsage = `usage: cctl gen cloud-init --authorized-keys <file> [flags]
 
 Prints the cloud-init config for the cluster's first node. Assumes a Debian
-environment. The keys can log in over ssh as ` + _sshUser + `.
+environment. The keys can log in over ssh as ` + cloudinit.User + `.
 
 flags:
 `
@@ -46,7 +38,10 @@ func genCloudInit(args []string) error {
 	if err != nil {
 		return err
 	}
-	out, err := renderCloudInit(cluster, keys)
+	out, err := cloudinit.Render(cloudinit.Config{
+		AgentVersion:   cluster.AgentVersion,
+		AuthorizedKeys: keys,
+	})
 	if err != nil {
 		return err
 	}
@@ -73,24 +68,4 @@ func loadAuthorizedKeys(path string) ([]string, error) {
 		return nil, errors.New(path + ": no keys")
 	}
 	return keys, nil
-}
-
-func renderCloudInit(cluster *clusterconfig.Config, keys []string) ([]byte, error) {
-	tmpl, err := template.New("cloud-init").Option("missingkey=error").Parse(_cloudInit)
-	if err != nil {
-		return nil, err
-	}
-	var out bytes.Buffer
-	err = tmpl.Execute(&out, map[string]any{
-		"User":           _sshUser,
-		"AuthorizedKeys": keys,
-		"AgentVersion":   cluster.AgentVersion,
-	})
-	if err != nil {
-		return nil, err
-	}
-	if err := yaml.Unmarshal(out.Bytes(), &map[string]any{}); err != nil {
-		return nil, fmt.Errorf("rendered cloud-init isn't yaml: %w", err)
-	}
-	return out.Bytes(), nil
 }

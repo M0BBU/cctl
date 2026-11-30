@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"io/fs"
 	"log/slog"
+	"net"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"time"
@@ -147,9 +149,39 @@ func (r *Reconciler) bootstrap(ctx context.Context, cfg NodeConfig) error {
 		return r.Kubeadm.Init(ctx, cfg)
 	}
 	if cfg.Join != nil {
+		if cfg.Address == "" {
+			cfg.Address, err = addressIn(cfg.Network)
+			if err != nil {
+				return err
+			}
+		}
 		return r.Kubeadm.Join(ctx, cfg)
 	}
 	return errors.New("no init or join set in node config")
+}
+
+// addressIn returns the address this node has in network, a CIDR. It's an
+// error if it has none, which is so until the network's interface is up.
+func addressIn(network string) (string, error) {
+	prefix, err := netip.ParsePrefix(network)
+	if err != nil {
+		return "", fmt.Errorf("network: %w", err)
+	}
+	addrs, err := net.InterfaceAddrs()
+	if err != nil {
+		return "", err
+	}
+	for _, addr := range addrs {
+		ipNet, ok := addr.(*net.IPNet)
+		if !ok {
+			continue
+		}
+		ip, ok := netip.AddrFromSlice(ipNet.IP)
+		if ok && prefix.Contains(ip.Unmap()) {
+			return ip.Unmap().String(), nil
+		}
+	}
+	return "", fmt.Errorf("no address in network %s yet", network)
 }
 
 func (r *Reconciler) upgrade(ctx context.Context, cfg NodeConfig) error {
