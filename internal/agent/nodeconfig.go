@@ -32,10 +32,10 @@ type NodeConfig struct {
 	// Address is the node's IP on the cluster network. A joining node can
 	// leave it empty and set Network.
 	Address string `json:"address"`
-	// Network is the cluster network, as a CIDR such as 10.0.0.0/16. A joining
-	// node with no address uses the one it has in this network.
-	Network string `json:"network,omitempty"`
-	Role    Role   `json:"role"`
+	// Network is the cluster network, such as 10.0.0.0/16. A joining node with
+	// no address uses the one it has in this network.
+	Network netip.Prefix `json:"network,omitzero"`
+	Role    Role         `json:"role"`
 	// Either Init or Join is set.
 	Init *Init `json:"init,omitempty"`
 	Join *Join `json:"join,omitempty"`
@@ -83,17 +83,12 @@ func (c NodeConfig) Validate() error {
 		}
 	}
 
-	if c.Address == "" && (c.Join == nil || c.Network == "") {
+	if c.Address == "" && (c.Join == nil || !c.Network.IsValid()) {
 		return errors.New("no address set, and only a joining node with a network can find its own")
 	}
 	if c.Address != "" {
 		if _, err := netip.ParseAddr(c.Address); err != nil {
 			return fmt.Errorf("address: %w", err)
-		}
-	}
-	if c.Network != "" {
-		if _, err := netip.ParsePrefix(c.Network); err != nil {
-			return fmt.Errorf("network: %w", err)
 		}
 	}
 

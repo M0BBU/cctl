@@ -27,12 +27,15 @@ var ErrInvalidConfig = errors.New("invalid config")
 // Reconciler drives the node towards the last applied NodeConfig.
 type Reconciler struct {
 	ConfigPath string
+	Prereqs    Prereqs
 	Kubeadm    Kubeadm
 	Binaries   Binaries
 	// SeedAPIServers gives the apiserver proxy the config's apiservers, which
 	// it uses until it discovers the cluster's own.
 	SeedAPIServers func([]string)
 	Log            *slog.Logger
+
+	prereqsReady bool
 }
 
 // Apply writes the config to the disk. Concurrent calls are safe, writes
@@ -61,6 +64,13 @@ func (r *Reconciler) Run(ctx context.Context) error {
 }
 
 func (r *Reconciler) reconcile(ctx context.Context) error {
+	if r.Prereqs != nil && !r.prereqsReady {
+		if err := r.Prereqs.Ensure(ctx); err != nil {
+			return err
+		}
+		r.prereqsReady = true
+	}
+
 	cfg, ok, err := r.readConfig()
 	if err != nil {
 		return err
@@ -160,13 +170,9 @@ func (r *Reconciler) bootstrap(ctx context.Context, cfg NodeConfig) error {
 	return errors.New("no init or join set in node config")
 }
 
-// addressIn returns the address this node has in network, a CIDR. It's an
-// error if it has none, which is so until the network's interface is up.
-func addressIn(network string) (string, error) {
-	prefix, err := netip.ParsePrefix(network)
-	if err != nil {
-		return "", fmt.Errorf("network: %w", err)
-	}
+// addressIn returns the address this node has in network. It's an error if
+// it has none, which is so until the network's interface is up.
+func addressIn(network netip.Prefix) (string, error) {
 	addrs, err := net.InterfaceAddrs()
 	if err != nil {
 		return "", err
@@ -177,7 +183,7 @@ func addressIn(network string) (string, error) {
 			continue
 		}
 		ip, ok := netip.AddrFromSlice(ipNet.IP)
-		if ok && prefix.Contains(ip.Unmap()) {
+		if ok && network.Contains(ip.Unmap()) {
 			return ip.Unmap().String(), nil
 		}
 	}

@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"net"
+
+	"github.com/M0BBU/cctl/internal/agent"
 )
 
 var (
@@ -15,8 +17,10 @@ var (
 type HostSpec struct {
 	// Name is the host's name.
 	Name string
-	// UserData is the cloud-init the host boots with.
-	UserData string
+	// AgentVersion is the cctl-agent release to install on the host.
+	AgentVersion string
+	// NodeConfig is the config the host's agent boots with.
+	NodeConfig agent.NodeConfig
 	// ServerType is the hosts server type.
 	ServerType string
 	// Image is the host's OS image, such as debian-13.
@@ -35,10 +39,11 @@ type Host struct {
 
 // Provider is a host provider. For example, Hetzner.
 type Provider interface {
-	// Get returns the host with the name, or ErrNotFound.
+	// Get gets the host from the provider.
 	Get(ctx context.Context, name string) (Host, error)
-	// Create creates a host. It fails if one with the name exists.
-	Create(ctx context.Context, spec HostSpec) (Host, error)
-	// Delete deletes the host with the name.
-	Delete(ctx context.Context, name string) error
+	// Ensure ensures that the host is created.
+	Ensure(ctx context.Context, spec HostSpec) (Host, error)
+	// Delete deletes the host with the name and returns
+	// whether it is gone.
+	Delete(ctx context.Context, name string) (bool, error)
 }

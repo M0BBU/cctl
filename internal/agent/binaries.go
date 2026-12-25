@@ -2,11 +2,8 @@ package agent
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"errors"
 	"fmt"
-	"io"
 	"io/fs"
 	"log/slog"
 	"net/http"
@@ -14,7 +11,6 @@ import (
 	"path/filepath"
 	"runtime"
 	"slices"
-	"strings"
 	"time"
 )
 
@@ -82,64 +78,11 @@ func (b *ReleaseBinaries) Ensure(ctx context.Context, version string) error {
 }
 
 func (b *ReleaseBinaries) download(ctx context.Context, url, dst string) error {
-	want, err := b.checksum(ctx, url)
+	want, err := fetchChecksum(ctx, b.client(), url+".sha256", "")
 	if err != nil {
 		return err
 	}
-
-	body, err := b.get(ctx, url)
-	if err != nil {
-		return err
-	}
-	defer body.Close()
-
-	f, err := os.OpenFile(dst, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o755)
-	if err != nil {
-		return err
-	}
-	defer f.Close()
-
-	h := sha256.New()
-	if _, err := io.Copy(io.MultiWriter(f, h), body); err != nil {
-		return fmt.Errorf("download %s: %w", url, err)
-	}
-	if got := hex.EncodeToString(h.Sum(nil)); got != want {
-		return fmt.Errorf("checksum mismatch for %s: got %s, want %s", url, got, want)
-	}
-	if err := f.Sync(); err != nil {
-		return err
-	}
-	return f.Close()
-}
-
-func (b *ReleaseBinaries) checksum(ctx context.Context, url string) (string, error) {
-	body, err := b.get(ctx, url+".sha256")
-	if err != nil {
-		return "", err
-	}
-	defer body.Close()
-
-	sum, err := io.ReadAll(io.LimitReader(body, 1<<10))
-	if err != nil {
-		return "", err
-	}
-	return strings.TrimSpace(string(sum)), nil
-}
-
-func (b *ReleaseBinaries) get(ctx context.Context, url string) (io.ReadCloser, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
-	if err != nil {
-		return nil, err
-	}
-	resp, err := b.client().Do(req)
-	if err != nil {
-		return nil, err
-	}
-	if resp.StatusCode != http.StatusOK {
-		resp.Body.Close()
-		return nil, fmt.Errorf("GET %s: %s", url, resp.Status)
-	}
-	return resp.Body, nil
+	return downloadFile(ctx, b.client(), url, want, dst, 0o755)
 }
 
 func (b *ReleaseBinaries) UseKubelet(version string) error {

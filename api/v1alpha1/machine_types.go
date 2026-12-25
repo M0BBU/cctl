@@ -34,16 +34,31 @@ type MachineSpec struct {
 	Location string `json:"location"`
 }
 
-// The conditions of a machine. Each has one writer.
+// The conditions of a machine. The machine controller sets them.
 const (
-	// MachineServerCreated is whether the machine's server exists. The machine
-	// controller sets it.
-	MachineServerCreated = "ServerCreated"
-	// MachineNodeReady is whether the machine's node is in the cluster and
-	// ready. The machine controller sets it.
-	MachineNodeReady = "NodeReady"
-	// MachineReady sums up the others: it's true when they all are.
+	// MachineReady is whether the machine's node is in the cluster and ready.
 	MachineReady = "Ready"
+)
+
+// The reasons for a machine's Ready condition, in the order a machine goes
+// through them.
+const (
+	// ReasonCreatingServer is a machine with no server yet, or one that has no
+	// address.
+	ReasonCreatingServer = "CreatingServer"
+	// ReasonWaitingForNode is a machine whose server is up, and hasn't joined
+	// the cluster.
+	ReasonWaitingForNode = "WaitingForNode"
+	// ReasonNodeNotReady is a machine whose node has joined, and isn't ready.
+	ReasonNodeNotReady = "NodeNotReady"
+	ReasonNodeReady    = "NodeReady"
+	// ReasonBootstrapTimeout is a machine whose node did not join in time.
+	ReasonBootstrapTimeout = "BootstrapTimeout"
+	// ReasonServerLost is a machine whose server no longer exists at its
+	// provider.
+	ReasonServerLost = "ServerLost"
+	// ReasonDeleting is a machine that's being deleted.
+	ReasonDeleting = "Deleting"
 )
 
 // MachineStatus is the machine as it was last observed. All of it can be

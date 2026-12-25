@@ -84,6 +84,7 @@ func run() error {
 		APIReader:   mgr.GetAPIReader(),
 		Provider:    provider,
 		NetworkCIDR: cluster.NetworkCIDR,
+		Events:      mgr.GetEventRecorder("cctl-controller"),
 	}
 	if err := machines.SetupWithManager(mgr); err != nil {
 		return err
@@ -122,7 +123,7 @@ func loadCluster(ctx context.Context, reader client.Reader) (*clusterconfig.Conf
 func newProvider(cluster *clusterconfig.Config) (provider.Provider, error) {
 	switch p := cluster.Provider; {
 	case p.Hetzner != nil:
-		return hetzner.New(p.Hetzner.Network)
+		return hetzner.New(cluster.Name, p.Hetzner.Network)
 	default:
 		return nil, fmt.Errorf("ConfigMap %s: no provider", clusterconfig.ConfigMap)
 	}

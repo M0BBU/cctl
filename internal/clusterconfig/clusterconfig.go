@@ -27,8 +27,8 @@ type Config struct {
 	AgentVersion string `json:"agentVersion"`
 	// NetworkCIDR is the cluster network, such as 10.0.0.0/16. Every node has
 	// an address in it.
-	NetworkCIDR string   `json:"networkCIDR"`
-	Provider    Provider `json:"provider"`
+	NetworkCIDR netip.Prefix `json:"networkCIDR"`
+	Provider    Provider     `json:"provider"`
 }
 
 // Provider is the cluster's provider, and its settings.
@@ -70,8 +70,8 @@ func Parse(data []byte) (*Config, error) {
 	if !_releaseVersion.MatchString(cfg.AgentVersion) {
 		return nil, fmt.Errorf("agentVersion needs a cctl-agent release such as v0.1.0, got %q", cfg.AgentVersion)
 	}
-	if _, err := netip.ParsePrefix(cfg.NetworkCIDR); err != nil {
-		return nil, fmt.Errorf("networkCIDR needs a network such as 10.0.0.0/16, got %q", cfg.NetworkCIDR)
+	if !cfg.NetworkCIDR.IsValid() {
+		return nil, fmt.Errorf("networkCIDR needs a network such as 10.0.0.0/16")
 	}
 	if cfg.Provider.Hetzner == nil {
 		return nil, fmt.Errorf("provider needs a provider, such as hetzner")

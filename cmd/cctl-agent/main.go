@@ -67,6 +67,10 @@ func run() error {
 	}
 	r := &agent.Reconciler{
 		ConfigPath: filepath.Join(cfg.StateDir, agent.NodeConfigFile),
+		Prereqs: &agent.HostPrereqs{
+			StateDir: cfg.StateDir,
+			Log:      log.With("component", "prereqs"),
+		},
 		Kubeadm: &agent.KubeadmCLI{
 			Dir:      cfg.BinDir,
 			Endpoint: proxyAddr,

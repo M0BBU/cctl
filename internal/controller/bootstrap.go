@@ -16,45 +16,59 @@ import (
 	discoveryv1 "k8s.io/api/discovery/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
 
 	cctlv1alpha1 "github.com/M0BBU/cctl/api/v1alpha1"
 	"github.com/M0BBU/cctl/internal/agent"
 	"github.com/M0BBU/cctl/internal/apiwatch"
-	"github.com/M0BBU/cctl/internal/cloudinit"
 )
 
-// _joinTokenTTL is how long a new host has to join the cluster.
-const _joinTokenTTL = time.Hour
+const (
+	// _joinTokenTTL is how long a new host has to join the cluster.
+	_joinTokenTTL = time.Hour
+	_machineLabel = "cctl.cleinad.com/machine"
+)
 
-// userData returns the cloud-init that makes the machine's host join the
-// cluster, on the cluster's versions. Each call makes a new join token.
-func (r *MachineReconciler) userData(ctx context.Context, machine *cctlv1alpha1.Machine) ([]byte, error) {
-	// A control plane node needs the cluster's CA keys, which don't belong in
-	// cloud-init.
+// bootstrap is a small struct that contains the neccessary info to bootstrap a
+// new node.
+type bootstrap struct {
+	AgentVersion string
+	NodeConfig   agent.NodeConfig
+}
+
+// bootstrapConfig returns the bootstrap info for a new machine.
+func (r *MachineReconciler) bootstrapConfig(
+	ctx context.Context,
+	machine *cctlv1alpha1.Machine,
+) (bootstrap, error) {
 	if machine.Spec.Role != cctlv1alpha1.RoleWorker {
-		return nil, fmt.Errorf("can't create a %s machine yet", machine.Spec.Role)
+		return bootstrap{}, fmt.Errorf("can't create a %s machine yet", machine.Spec.Role)
 	}
+
 	var version cctlv1alpha1.ClusterVersion
-	if err := r.Client.Get(ctx, client.ObjectKey{Name: cctlv1alpha1.ClusterVersionName}, &version); err != nil {
-		return nil, err
+	if err := r.Client.Get(ctx, client.ObjectKey{
+		Name: cctlv1alpha1.ClusterVersionName,
+	}, &version); err != nil {
+		return bootstrap{}, err
 	}
-	apiservers, err := r.apiservers(ctx)
+
+	servers, err := r.apiservers(ctx)
 	if err != nil {
-		return nil, err
+		return bootstrap{}, err
 	}
 	caCertHash, err := r.caCertHash(ctx)
 	if err != nil {
-		return nil, err
+		return bootstrap{}, err
 	}
 	token, err := r.newJoinToken(ctx, machine)
 	if err != nil {
-		return nil, err
+		return bootstrap{}, err
 	}
-	return cloudinit.Render(cloudinit.Config{
+	return bootstrap{
 		AgentVersion: version.Spec.AgentVersion,
-		NodeConfig: &agent.NodeConfig{
+		NodeConfig: agent.NodeConfig{
 			KubernetesVersion: version.Spec.KubernetesVersion,
-			APIServers:        apiservers,
+			APIServers:        servers,
 			Network:           r.NetworkCIDR,
 			Role:              agent.RoleWorker,
 			Join: &agent.Join{
@@ -62,7 +76,7 @@ func (r *MachineReconciler) userData(ctx context.Context, machine *cctlv1alpha1.
 				CACertHash: caCertHash,
 			},
 		},
-	})
+	}, nil
 }
 
 // apiservers returns the cluster's apiservers, as host:port.
@@ -86,8 +100,8 @@ func (r *MachineReconciler) apiservers(ctx context.Context) ([]string, error) {
 	return apiservers, nil
 }
 
-// caCertHash returns the hash of the cluster CA's public key, which a joining
-// node checks the cluster against.
+// caCertHash returns the hash of the cluster CA's public key, the joining node
+// uses it to verify.
 func (r *MachineReconciler) caCertHash(ctx context.Context) (string, error) {
 	var configMap corev1.ConfigMap
 	key := client.ObjectKey{Namespace: metav1.NamespaceSystem, Name: "kube-root-ca.crt"}
@@ -106,17 +120,30 @@ func (r *MachineReconciler) caCertHash(ctx context.Context) (string, error) {
 	return "sha256:" + hex.EncodeToString(sum[:]), nil
 }
 
-// newJoinToken creates a bootstrap token the machine's host can join the
-// cluster with, and returns it. The cluster deletes it when it expires.
-func (r *MachineReconciler) newJoinToken(ctx context.Context, machine *cctlv1alpha1.Machine) (string, error) {
+// newJoinToken returns a bootstrap token the machine's host can join the
+// cluster with, reusing an existing valid one if present. Expires within an
+// hour.
+func (r *MachineReconciler) newJoinToken(
+	ctx context.Context,
+	machine *cctlv1alpha1.Machine,
+) (string, error) {
+	existing, err := r.getJoinToken(ctx, machine)
+	if err != nil {
+		return "", err
+	}
+	if existing != nil {
+		return string(existing.Data["token-id"]) + "." + string(existing.Data["token-secret"]), nil
+	}
+
 	// A token is 6 characters of ID and 16 of secret, lowercase letters and
 	// digits. rand.Text returns 26 of those in uppercase.
 	text := strings.ToLower(rand.Text())
 	id, secret := text[:6], text[6:22]
-	err := r.Client.Create(ctx, &corev1.Secret{
+	s := &corev1.Secret{
 		ObjectMeta: metav1.ObjectMeta{
 			Namespace: metav1.NamespaceSystem,
 			Name:      "bootstrap-token-" + id,
+			Labels:    map[string]string{_machineLabel: machine.Name},
 		},
 		Type: corev1.SecretTypeBootstrapToken,
 		StringData: map[string]string{
@@ -129,9 +156,53 @@ func (r *MachineReconciler) newJoinToken(ctx context.Context, machine *cctlv1alp
 			// The group kubeadm init lets join as a node.
 			"auth-extra-groups": "system:bootstrappers:kubeadm:default-node-token",
 		},
-	})
-	if err != nil {
+	}
+	if err := controllerutil.SetControllerReference(machine, s, r.Client.Scheme()); err != nil {
+		return "", err
+	}
+	if err := r.Client.Create(ctx, s); err != nil {
 		return "", err
 	}
 	return id + "." + secret, nil
+}
+
+// deleteJoinToken deletes the machine's bootstrap token, if one exists.
+func (r *MachineReconciler) deleteJoinToken(
+	ctx context.Context,
+	machine *cctlv1alpha1.Machine,
+) error {
+	s, err := r.getJoinToken(ctx, machine)
+	if err != nil || s == nil {
+		return err
+	}
+	return client.IgnoreNotFound(r.Client.Delete(ctx, s))
+}
+
+// getJoinToken returns the machine's active bootstrap token Secret, or nil if
+// none exists.
+func (r *MachineReconciler) getJoinToken(
+	ctx context.Context,
+	machine *cctlv1alpha1.Machine,
+) (*corev1.Secret, error) {
+	var list corev1.SecretList
+	err := r.APIReader.List(ctx, &list,
+		client.InNamespace(metav1.NamespaceSystem),
+		client.MatchingLabels{_machineLabel: machine.Name},
+	)
+	if err != nil {
+		return nil, err
+	}
+	for i := range list.Items {
+		s := &list.Items[i]
+		if !s.DeletionTimestamp.IsZero() {
+			continue
+		}
+		if exp, err := time.Parse(time.RFC3339, string(s.Data["expiration"])); err == nil && time.Now().After(exp) {
+			continue
+		}
+		if len(s.Data["token-id"]) > 0 && len(s.Data["token-secret"]) > 0 {
+			return s, nil
+		}
+	}
+	return nil, nil
 }

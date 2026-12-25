@@ -17,7 +17,7 @@ import (
 var _template string
 
 // User is the login that cloud-init creates on a node.
-const User = "admin"
+const User = "mobbu"
 
 // _nodeConfigPath is where cctl-agent looks for the config it starts with.
 const _nodeConfigPath = agent.DefaultStateDir + "/" + agent.NodeConfigFile
