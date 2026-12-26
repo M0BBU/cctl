@@ -3,9 +3,11 @@ package agent
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net"
 	"net/http"
+	"net/netip"
 	"slices"
 	"time"
 
@@ -43,7 +45,11 @@ func (a *Agent) ApplyConfig(
 	req *connect.Request[agentv1.ApplyConfigRequest],
 ) (*connect.Response[agentv1.ApplyConfigResponse], error) {
 
-	if err := a.Reconciler.Apply(parseNodeConfig(req.Msg.GetNodeConfig())); err != nil {
+	cfg, err := parseNodeConfig(req.Msg.GetNodeConfig())
+	if err != nil {
+		return nil, connect.NewError(connect.CodeInvalidArgument, err)
+	}
+	if err := a.Reconciler.Apply(cfg); err != nil {
 		if errors.Is(err, ErrInvalidConfig) {
 			return nil, connect.NewError(connect.CodeInvalidArgument, err)
 		}
@@ -52,11 +58,18 @@ func (a *Agent) ApplyConfig(
 	return connect.NewResponse(&agentv1.ApplyConfigResponse{}), nil
 }
 
-func parseNodeConfig(p *agentv1.NodeConfig) NodeConfig {
+func parseNodeConfig(p *agentv1.NodeConfig) (NodeConfig, error) {
 	cfg := NodeConfig{
 		KubernetesVersion: p.GetKubernetesVersion(),
 		APIServers:        slices.Clone(p.GetApiservers()),
 		Address:           p.GetAddress(),
+	}
+	if n := p.GetNetwork(); n != "" {
+		prefix, err := netip.ParsePrefix(n)
+		if err != nil {
+			return NodeConfig{}, fmt.Errorf("network: %w", err)
+		}
+		cfg.Network = prefix
 	}
 	switch {
 	case p.GetControlPlane() != nil:
@@ -73,7 +86,7 @@ func parseNodeConfig(p *agentv1.NodeConfig) NodeConfig {
 		cfg.Role = RoleWorker
 		cfg.Join = parseJoin(p.GetWorker().GetJoin())
 	}
-	return cfg
+	return cfg, nil
 }
 
 func parseJoin(p *agentv1.Join) *Join {

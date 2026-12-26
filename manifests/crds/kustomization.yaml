@@ -1,0 +1,7 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - cctl.cleinad.com_clusters.yaml
+  - cctl.cleinad.com_clusterversions.yaml
+  - cctl.cleinad.com_machinepools.yaml
+  - cctl.cleinad.com_machines.yaml

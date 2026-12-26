@@ -28,6 +28,9 @@ jobs:
             GOOS=linux GOARCH=$arch go build -trimpath \
               -ldflags "-X main.version=$VERSION" \
               -o "dist/cctl-agent-linux-$arch" ./cmd/cctl-agent
+            GOOS=linux GOARCH=$arch go build -trimpath \
+              -ldflags "-X main.version=$VERSION" \
+              -o "dist/cctl-linux-$arch" ./cmd/cctl
           done
           sed "s/@VERSION@/$VERSION/" deploy/install.sh > dist/install.sh
           cd dist && sha256sum * > checksums.txt

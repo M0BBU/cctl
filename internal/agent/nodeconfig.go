@@ -83,8 +83,8 @@ func (c NodeConfig) Validate() error {
 		}
 	}
 
-	if c.Address == "" && (c.Join == nil || !c.Network.IsValid()) {
-		return errors.New("no address set, and only a joining node with a network can find its own")
+	if c.Address == "" && !c.Network.IsValid() {
+		return errors.New("either address or network must be set")
 	}
 	if c.Address != "" {
 		if _, err := netip.ParseAddr(c.Address); err != nil {
@@ -114,8 +114,8 @@ func (c NodeConfig) Validate() error {
 	}
 
 	pkiSet := c.PKI != nil
-	if c.Role == RoleControlPlane && !pkiSet {
-		return errors.New("control plane bootstrap needs pki")
+	if c.Role == RoleControlPlane && c.Join != nil && !pkiSet {
+		return errors.New("control plane join needs pki")
 	}
 	if c.Role != RoleControlPlane && pkiSet {
 		return errors.New("pki can only be set for control plane node")

@@ -11,6 +11,7 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
+	"sync"
 	"time"
 )
 
@@ -36,19 +37,36 @@ type Reconciler struct {
 	Log            *slog.Logger
 
 	prereqsReady bool
+	triggerOnce  sync.Once
+	trigger      chan struct{}
 }
 
-// Apply writes the config to the disk. Concurrent calls are safe, writes
-// are atomic.
+func (r *Reconciler) triggerCh() chan struct{} {
+	r.triggerOnce.Do(func() {
+		r.trigger = make(chan struct{}, 1)
+	})
+	return r.trigger
+}
+
+// Apply writes the config to the disk and wakes the reconciler. Concurrent
+// calls are safe, writes are atomic.
 func (r *Reconciler) Apply(cfg NodeConfig) error {
 	if err := cfg.Validate(); err != nil {
 		return fmt.Errorf("%w: %w", ErrInvalidConfig, err)
 	}
-	return r.writeConfig(cfg)
+	if err := r.writeConfig(cfg); err != nil {
+		return err
+	}
+	select {
+	case r.triggerCh() <- struct{}{}:
+	default:
+	}
+	return nil
 }
 
 // Run reconciles the node based on the last applied config.
 func (r *Reconciler) Run(ctx context.Context) error {
+	ch := r.triggerCh()
 	t := time.NewTicker(_resyncInterval)
 	defer t.Stop()
 	for {
@@ -58,6 +76,7 @@ func (r *Reconciler) Run(ctx context.Context) error {
 		select {
 		case <-ctx.Done():
 			return nil
+		case <-ch:
 		case <-t.C:
 		}
 	}
@@ -150,6 +169,12 @@ func (r *Reconciler) bootstrap(ctx context.Context, cfg NodeConfig) error {
 	if err != nil {
 		return err
 	}
+	if cfg.Address == "" {
+		cfg.Address, err = addressIn(cfg.Network)
+		if err != nil {
+			return err
+		}
+	}
 	if cfg.PKI != nil {
 		if err := writePKI(_pkiDir, *cfg.PKI); err != nil {
 			return err
@@ -159,12 +184,6 @@ func (r *Reconciler) bootstrap(ctx context.Context, cfg NodeConfig) error {
 		return r.Kubeadm.Init(ctx, cfg)
 	}
 	if cfg.Join != nil {
-		if cfg.Address == "" {
-			cfg.Address, err = addressIn(cfg.Network)
-			if err != nil {
-				return err
-			}
-		}
 		return r.Kubeadm.Join(ctx, cfg)
 	}
 	return errors.New("no init or join set in node config")

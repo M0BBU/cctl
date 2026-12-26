@@ -36,14 +36,19 @@ else
 		exit 1
 		;;
 	esac
-	asset=cctl-agent-linux-$arch
-	curl -fsSL -o "$tmp/$asset" "$RELEASE_URL/$VERSION/$asset"
 	curl -fsSL -o "$tmp/checksums.txt" "$RELEASE_URL/$VERSION/checksums.txt"
-	(cd "$tmp" && grep "  $asset\$" checksums.txt | sha256sum -c --quiet -)
-	mv "$tmp/$asset" "$tmp/cctl-agent"
+	for bin in cctl-agent cctl; do
+		asset=$bin-linux-$arch
+		curl -fsSL -o "$tmp/$asset" "$RELEASE_URL/$VERSION/$asset"
+		(cd "$tmp" && grep "  $asset\$" checksums.txt | sha256sum -c --quiet -)
+		mv "$tmp/$asset" "$tmp/$bin"
+	done
 fi
 
 install -m 0755 "$tmp/cctl-agent" /usr/local/bin/cctl-agent
+if [ -f "$tmp/cctl" ]; then
+	install -m 0755 "$tmp/cctl" /usr/local/bin/cctl
+fi
 
 cat >/etc/systemd/system/cctl-agent.service <<'EOF'
 [Unit]

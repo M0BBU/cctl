@@ -4,9 +4,8 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"net/http"
 	"os"
-
-	"golang.org/x/crypto/ssh"
 
 	"github.com/M0BBU/cctl/gen/cctl/agent/v1/agentv1connect"
 )
@@ -14,18 +13,14 @@ import (
 // version is set at build time with -ldflags "-X main.version=...".
 var version = "dev"
 
-const (
-	_agentAddr = "127.0.0.1:9090"
-	_agentURL  = "http://agent"
-)
+const _agentURL = "http://127.0.0.1:9090"
 
 const usage = `usage: cctl <command> [flags]
 
 commands:
   version   print the cctl version
-  gen       generate a new cluster's secrets, or its first node's cloud-init
-  init      bootstrap the first control plane node of a new cluster
-  status    query a node agent's status
+  init      bootstrap this node as the first control plane node of a new cluster
+  status    query the local cctl-agent's status
 `
 
 func main() {
@@ -44,8 +39,6 @@ func run(args []string) error {
 		return errors.New("no command given")
 	}
 	switch cmd, rest := args[0], args[1:]; cmd {
-	case "gen":
-		return gen(rest)
 	case "init":
 		return initCmd(rest)
 	case "status":
@@ -62,7 +55,7 @@ func run(args []string) error {
 	}
 }
 
-// agentClient returns a client for the cctl-agent on node.
-func agentClient(node *ssh.Client) agentv1connect.AgentServiceClient {
-	return agentv1connect.NewAgentServiceClient(httpClient(node, _agentAddr), _agentURL)
+// agentClient returns a client for the local cctl-agent.
+func agentClient() agentv1connect.AgentServiceClient {
+	return agentv1connect.NewAgentServiceClient(http.DefaultClient, _agentURL)
 }

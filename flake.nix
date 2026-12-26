@@ -27,7 +27,7 @@
           type = "app";
           program = toString (
             pkgs.writeShellScript "update-manifests" ''
-              install -m 0644 ${flannelManifest} cmd/cctl/manifests/flannel.yaml
+              install -m 0644 ${flannelManifest} manifests/flannel.yaml
             ''
           );
         };

@@ -34,8 +34,11 @@ message NodeConfig {
     Worker worker = 4;
   }
   // The node's IP on the cluster network. The kubelet registers with it, and
-  // a control plane node's apiserver advertises it.
+  // a control plane node's apiserver advertises it. Optional if network is set.
   string address = 5;
+  // The cluster network CIDR (e.g. 10.0.0.0/16). When address is empty, the
+  // agent picks the host's IP in this network.
+  string network = 6;
 }
 
 message ControlPlane {

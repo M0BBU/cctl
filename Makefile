@@ -20,7 +20,7 @@ controller:
 # the types there.
 generate:
 	$(CONTROLLER_GEN) object paths=./api/...
-	$(CONTROLLER_GEN) crd paths=./api/... output:crd:dir=cmd/cctl/manifests
+	$(CONTROLLER_GEN) crd paths=./api/... output:crd:dir=manifests/crds
 
 test:
 	go test ./...
