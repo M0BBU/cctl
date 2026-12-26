@@ -215,12 +215,13 @@ func (r *MachineReconciler) ensureHost(
 		return provider.Host{}, err
 	}
 	return r.Provider.Ensure(ctx, provider.HostSpec{
-		Name:         machine.Name,
-		AgentVersion: bootstrap.AgentVersion,
-		NodeConfig:   bootstrap.NodeConfig,
-		ServerType:   machine.Spec.ServerType,
-		Image:        machine.Spec.Image,
-		Location:     machine.Spec.Location,
+		Name:           machine.Name,
+		AgentVersion:   bootstrap.AgentVersion,
+		AuthorizedKeys: bootstrap.AuthorizedKeys,
+		NodeConfig:     bootstrap.NodeConfig,
+		ServerType:     machine.Spec.ServerType,
+		Image:          machine.Spec.Image,
+		Location:       machine.Spec.Location,
 	})
 }
 

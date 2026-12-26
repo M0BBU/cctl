@@ -19,6 +19,8 @@ type HostSpec struct {
 	Name string
 	// AgentVersion is the cctl-agent release to install on the host.
 	AgentVersion string
+	// AuthorizedKeys are the SSH public keys that can log in on the host.
+	AuthorizedKeys []string
 	// NodeConfig is the config the host's agent boots with.
 	NodeConfig agent.NodeConfig
 	// ServerType is the hosts server type.

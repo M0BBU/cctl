@@ -32,8 +32,9 @@ const (
 // bootstrap is a small struct that contains the neccessary info to bootstrap a
 // new node.
 type bootstrap struct {
-	AgentVersion string
-	NodeConfig   agent.NodeConfig
+	AgentVersion   string
+	AuthorizedKeys []string
+	NodeConfig     agent.NodeConfig
 }
 
 // bootstrapConfig returns the bootstrap info for a new machine.
@@ -43,6 +44,13 @@ func (r *MachineReconciler) bootstrapConfig(
 ) (bootstrap, error) {
 	if machine.Spec.Role != cctlv1alpha1.RoleWorker {
 		return bootstrap{}, fmt.Errorf("can't create a %s machine yet", machine.Spec.Role)
+	}
+
+	var cluster cctlv1alpha1.Cluster
+	if err := r.APIReader.Get(ctx, client.ObjectKey{
+		Name: cctlv1alpha1.ClusterName,
+	}, &cluster); err != nil {
+		return bootstrap{}, err
 	}
 
 	var version cctlv1alpha1.ClusterVersion
@@ -65,7 +73,8 @@ func (r *MachineReconciler) bootstrapConfig(
 		return bootstrap{}, err
 	}
 	return bootstrap{
-		AgentVersion: version.Spec.AgentVersion,
+		AgentVersion:   version.Spec.AgentVersion,
+		AuthorizedKeys: cluster.Spec.AuthorizedKeys,
 		NodeConfig: agent.NodeConfig{
 			KubernetesVersion: version.Spec.KubernetesVersion,
 			APIServers:        servers,

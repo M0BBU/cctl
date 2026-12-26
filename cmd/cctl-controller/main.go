@@ -5,10 +5,10 @@ import (
 	"flag"
 	"fmt"
 	"log/slog"
+	"net/netip"
 	"os"
 
 	"github.com/go-logr/logr"
-	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	clientgoscheme "k8s.io/client-go/kubernetes/scheme"
 	ctrl "sigs.k8s.io/controller-runtime"
@@ -16,7 +16,6 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	cctlv1alpha1 "github.com/M0BBU/cctl/api/v1alpha1"
-	"github.com/M0BBU/cctl/internal/clusterconfig"
 	"github.com/M0BBU/cctl/internal/controller"
 	"github.com/M0BBU/cctl/internal/provider"
 	"github.com/M0BBU/cctl/internal/provider/hetzner"
@@ -75,6 +74,10 @@ func run() error {
 	if err != nil {
 		return err
 	}
+	networkCIDR, err := netip.ParsePrefix(cluster.Spec.NetworkCIDR)
+	if err != nil {
+		return fmt.Errorf("Cluster %s: invalid networkCIDR: %w", cluster.Name, err)
+	}
 	provider, err := newProvider(cluster)
 	if err != nil {
 		return err
@@ -83,7 +86,7 @@ func run() error {
 		Client:      mgr.GetClient(),
 		APIReader:   mgr.GetAPIReader(),
 		Provider:    provider,
-		NetworkCIDR: cluster.NetworkCIDR,
+		NetworkCIDR: networkCIDR,
 		Events:      mgr.GetEventRecorder("cctl-controller"),
 	}
 	if err := machines.SetupWithManager(mgr); err != nil {
@@ -101,30 +104,22 @@ func run() error {
 	return mgr.Start(ctx)
 }
 
-// loadCluster returns the config that cctl init stored in the cluster.
-func loadCluster(ctx context.Context, reader client.Reader) (*clusterconfig.Config, error) {
-	var configMap corev1.ConfigMap
-	key := client.ObjectKey{
-		Namespace: clusterconfig.Namespace,
-		Name: clusterconfig.ConfigMap,
-	}
-	if err := reader.Get(ctx, key, &configMap); err != nil {
+// loadCluster returns the cluster's Cluster resource.
+func loadCluster(ctx context.Context, reader client.Reader) (*cctlv1alpha1.Cluster, error) {
+	var cluster cctlv1alpha1.Cluster
+	key := client.ObjectKey{Name: cctlv1alpha1.ClusterName}
+	if err := reader.Get(ctx, key, &cluster); err != nil {
 		return nil, err
 	}
-
-	cluster, err := clusterconfig.Parse([]byte(configMap.Data[clusterconfig.Key]))
-	if err != nil {
-		return nil, fmt.Errorf("ConfigMap %s: %w", clusterconfig.ConfigMap, err)
-	}
-	return cluster, nil
+	return &cluster, nil
 }
 
 // newProvider returns the provider the cluster's hosts come from.
-func newProvider(cluster *clusterconfig.Config) (provider.Provider, error) {
-	switch p := cluster.Provider; {
+func newProvider(cluster *cctlv1alpha1.Cluster) (provider.Provider, error) {
+	switch p := cluster.Spec.Provider; {
 	case p.Hetzner != nil:
-		return hetzner.New(cluster.Name, p.Hetzner.Network)
+		return hetzner.New(cluster.Spec.Name, p.Hetzner.Network)
 	default:
-		return nil, fmt.Errorf("ConfigMap %s: no provider", clusterconfig.ConfigMap)
+		return nil, fmt.Errorf("Cluster %s: no provider", cluster.Name)
 	}
 }

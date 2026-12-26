@@ -91,8 +91,9 @@ func (p *Provider) create(ctx context.Context, spec provider.HostSpec) (provider
 		return provider.Host{}, err
 	}
 	userData, err := cloudinit.Render(cloudinit.Config{
-		AgentVersion: spec.AgentVersion,
-		NodeConfig:   &spec.NodeConfig,
+		AgentVersion:   spec.AgentVersion,
+		AuthorizedKeys: spec.AuthorizedKeys,
+		NodeConfig:     &spec.NodeConfig,
 	})
 	if err != nil {
 		return provider.Host{}, err
