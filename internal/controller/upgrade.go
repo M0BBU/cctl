@@ -109,11 +109,11 @@ func (r *UpgradeReconciler) upgradeCctl(
 			})
 			return false, err
 		}
-		if !nodeReady(node) {
-			return false, nil
-		}
 		// clear out the annotation once the upgrade is successful
 		if _, ok := node.Annotations[cctlv1alpha1.DesiredAgentVersionAnnotation]; ok {
+			if !nodeReady(node) {
+				return false, nil
+			}
 			if err := r.patchNode(ctx, node, func(n *corev1.Node) {
 				delete(n.Annotations, cctlv1alpha1.DesiredAgentVersionAnnotation)
 			}); err != nil {
@@ -160,10 +160,10 @@ func (r *UpgradeReconciler) upgradeK8s(
 			})
 			return ctrl.Result{}, err
 		}
-		if !nodeReady(node) {
-			return ctrl.Result{}, nil
-		}
 		if _, ok := node.Annotations[cctlv1alpha1.DesiredKubernetesVersionAnnotation]; ok {
+			if !nodeReady(node) {
+				return ctrl.Result{}, nil
+			}
 			if err := r.patchNode(ctx, node, func(n *corev1.Node) {
 				n.Spec.Unschedulable = false
 				delete(n.Annotations, cctlv1alpha1.DesiredKubernetesVersionAnnotation)

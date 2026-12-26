@@ -130,9 +130,14 @@ spec:
       - args:
         - --ip-masq
         - --kube-subnet-mgr
+        - --iface=$(HOST_IP)
         command:
         - /opt/bin/flanneld
         env:
+        - name: HOST_IP
+          valueFrom:
+            fieldRef:
+              fieldPath: status.hostIP
         - name: POD_NAME
           valueFrom:
             fieldRef:

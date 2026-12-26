@@ -5,10 +5,13 @@ import (
 	"fmt"
 	"net"
 	"net/netip"
+	"regexp"
 	"strings"
 
 	"k8s.io/apimachinery/pkg/util/version"
 )
+
+var _agentReleaseVersion = regexp.MustCompile(`^v\d+\.\d+\.\d+$`)
 
 type Role string
 
@@ -62,6 +65,9 @@ func (c NodeConfig) Validate() error {
 	// Release downloads are named with the v.
 	if !strings.HasPrefix(c.KubernetesVersion, "v") {
 		return fmt.Errorf("kubernetes version %q must start with v, like v1.36.0", c.KubernetesVersion)
+	}
+	if c.AgentVersion != "" && !_agentReleaseVersion.MatchString(c.AgentVersion) {
+		return fmt.Errorf("agent version %q must look like v0.1.0", c.AgentVersion)
 	}
 
 	if len(c.APIServers) == 0 {

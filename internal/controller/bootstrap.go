@@ -15,6 +15,7 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	discoveryv1 "k8s.io/api/discovery/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	k8sversion "k8s.io/apimachinery/pkg/util/version"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
 
@@ -60,6 +61,10 @@ func (r *MachineReconciler) bootstrapConfig(
 		return bootstrap{}, err
 	}
 
+	kubeVersion, err := r.workerKubernetesVersion(ctx)
+	if err != nil {
+		return bootstrap{}, err
+	}
 	servers, err := r.apiservers(ctx)
 	if err != nil {
 		return bootstrap{}, err
@@ -76,7 +81,7 @@ func (r *MachineReconciler) bootstrapConfig(
 		AgentVersion:   version.Spec.AgentVersion,
 		AuthorizedKeys: cluster.Spec.AuthorizedKeys,
 		NodeConfig: agent.NodeConfig{
-			KubernetesVersion: version.Spec.KubernetesVersion,
+			KubernetesVersion: kubeVersion,
 			APIServers:        servers,
 			Network:           r.NetworkCIDR,
 			Role:              agent.RoleWorker,
@@ -86,6 +91,35 @@ func (r *MachineReconciler) bootstrapConfig(
 			},
 		},
 	}, nil
+}
+
+// workerKubernetesVersion returns the lowest kubelet version among control
+// plane nodes so a new worker never joins with a kubelet newer than the
+// control plane during an upgrade.
+func (r *MachineReconciler) workerKubernetesVersion(ctx context.Context) (string, error) {
+	var list corev1.NodeList
+	if err := r.Client.List(ctx, &list, client.HasLabels{_controlPlaneLabel}); err != nil {
+		return "", err
+	}
+	var (
+		lowest    *k8sversion.Version
+		lowestRaw string
+	)
+	for i := range list.Items {
+		raw := list.Items[i].Status.NodeInfo.KubeletVersion
+		v, err := k8sversion.ParseSemantic(raw)
+		if err != nil {
+			continue
+		}
+		if lowest == nil || v.LessThan(lowest) {
+			lowest = v
+			lowestRaw = raw
+		}
+	}
+	if lowestRaw == "" {
+		return "", errors.New("no control plane nodes with a valid kubelet version")
+	}
+	return lowestRaw, nil
 }
 
 // apiservers returns the cluster's apiservers, as host:port.

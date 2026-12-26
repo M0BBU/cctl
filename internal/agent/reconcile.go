@@ -104,6 +104,16 @@ func (r *Reconciler) triggerCh() chan struct{} {
 }
 
 func (r *Reconciler) reconcile(ctx context.Context) error {
+	cfg, ok, err := r.readConfig()
+	if err != nil {
+		return err
+	}
+	// Self-update before prereqs or k8s binaries so a broken release can always
+	// be recovered by pushing a newer agentVersion.
+	if ok && cfg.AgentVersion != "" && cfg.AgentVersion != r.Version && r.Version != "dev" {
+		return r.upgradeAgent(ctx, cfg.AgentVersion)
+	}
+
 	if r.Prereqs != nil && !r.prereqsReady {
 		if err := r.Prereqs.Ensure(ctx); err != nil {
 			return err
@@ -111,10 +121,6 @@ func (r *Reconciler) reconcile(ctx context.Context) error {
 		r.prereqsReady = true
 	}
 
-	cfg, ok, err := r.readConfig()
-	if err != nil {
-		return err
-	}
 	if !ok {
 		return nil
 	}
@@ -226,10 +232,6 @@ func addressIn(network netip.Prefix) (string, error) {
 }
 
 func (r *Reconciler) upgrade(ctx context.Context, cfg NodeConfig) error {
-	if cfg.AgentVersion != "" && cfg.AgentVersion != r.Version && r.Version != "dev" {
-		return r.upgradeAgent(ctx, cfg.AgentVersion)
-	}
-
 	cur, err := r.Binaries.Current()
 	if err != nil {
 		return err
@@ -257,6 +259,9 @@ func (r *Reconciler) upgrade(ctx context.Context, cfg NodeConfig) error {
 }
 
 func (r *Reconciler) upgradeAgent(ctx context.Context, version string) error {
+	if !_agentReleaseVersion.MatchString(version) {
+		return fmt.Errorf("invalid agent version %q", version)
+	}
 	r.Log.Info("upgrading cctl-agent", "from", r.Version, "to", version)
 
 	client := &http.Client{Timeout: _downloadTimeout}
