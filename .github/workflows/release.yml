@@ -55,4 +55,4 @@ jobs:
             --sbom=none \
             --platform=linux/amd64,linux/arm64 \
             --image-label="org.opencontainers.image.source=https://github.com/${{ github.repository }}" \
-            --tags="${{ github.ref_name }}"
+            --tags="${{ github.ref_name }},latest"
