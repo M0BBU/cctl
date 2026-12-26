@@ -22,7 +22,7 @@ const (
 )
 
 const (
-	_k8sConfFile = "/etc/modules-load.d/k8s.conf"
+	_k8sConfFile  = "/etc/modules-load.d/k8s.conf"
 	_cctlConfFile = "/etc/sysctl.d/99-cctl.conf"
 )
 

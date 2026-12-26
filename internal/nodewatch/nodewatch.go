@@ -106,22 +106,19 @@ func (w *Watcher) syncDesired(node *corev1.Node) error {
 	if err != nil || !ok {
 		return err
 	}
-	var (
-		desiredK8s string
-		desiredCctl string
-		upgradeApply bool
+	desiredK8s := node.Annotations[cctlv1alpha1.DesiredKubernetesVersionAnnotation]
+	if desiredK8s == "" {
+		desiredK8s = node.Status.NodeInfo.KubeletVersion
+	}
+	desiredCctl := node.Annotations[cctlv1alpha1.DesiredAgentVersionAnnotation]
+	upgradeApply := node.Annotations[cctlv1alpha1.UpgradeModeAnnotation] == "apply"
 
-		changed bool
-	)
-	desiredK8s = node.Annotations[cctlv1alpha1.DesiredKubernetesVersionAnnotation]
-	desiredCctl = node.Annotations[cctlv1alpha1.DesiredAgentVersionAnnotation]
-	upgradeApply = node.Annotations[cctlv1alpha1.UpgradeModeAnnotation] == "apply"
-
+	changed := false
 	if desiredK8s != "" && desiredK8s != cfg.KubernetesVersion {
 		cfg.KubernetesVersion = desiredK8s
 		changed = true
 	}
-	if desiredCctl != "" && desiredCctl != cfg.AgentVersion {
+	if desiredCctl != cfg.AgentVersion {
 		cfg.AgentVersion = desiredCctl
 		changed = true
 	}

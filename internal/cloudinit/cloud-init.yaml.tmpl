@@ -31,4 +31,4 @@ write_files:
 
 runcmd:
   - systemctl restart sshd 2>/dev/null || systemctl restart ssh
-  - curl -fsSL https://github.com/M0BBU/cctl/releases/download/{{ .AgentVersion }}/install.sh | sh
+  - curl -fsSL --retry 5 --retry-all-errors -o /tmp/install.sh https://github.com/M0BBU/cctl/releases/download/{{ .AgentVersion }}/install.sh && sh /tmp/install.sh && rm -f /tmp/install.sh

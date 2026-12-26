@@ -15,6 +15,8 @@ import (
 	"path/filepath"
 	"sync"
 	"time"
+
+	"k8s.io/apimachinery/pkg/util/version"
 )
 
 const (
@@ -239,6 +241,14 @@ func (r *Reconciler) upgrade(ctx context.Context, cfg NodeConfig) error {
 	if cur == "" || cur == cfg.KubernetesVersion {
 		return nil
 	}
+	// Never go backwards, such as when an upgrade is reverted while it runs.
+	curVer, err := version.ParseSemantic(cur)
+	if err != nil {
+		return fmt.Errorf("parse current kubelet version %q: %w", cur, err)
+	}
+	if c, err := curVer.Compare(cfg.KubernetesVersion); err != nil || c > 0 {
+		return err
+	}
 
 	r.Log.Info("upgrading kubernetes", "from", cur, "to", cfg.KubernetesVersion, "apply", cfg.UpgradeApply)
 	if cfg.UpgradeApply {
@@ -252,6 +262,14 @@ func (r *Reconciler) upgrade(ctx context.Context, cfg NodeConfig) error {
 	if err := r.Binaries.UseKubelet(cfg.KubernetesVersion); err != nil {
 		return err
 	}
+	if err := restartKubelet(ctx); err != nil {
+		_ = r.Binaries.UseKubelet(cur)
+		return err
+	}
+	return nil
+}
+
+func restartKubelet(ctx context.Context) error {
 	if err := runCommand(ctx, "systemctl", "daemon-reload"); err != nil {
 		return err
 	}

@@ -36,10 +36,10 @@ else
 		exit 1
 		;;
 	esac
-	curl -fsSL -o "$tmp/checksums.txt" "$RELEASE_URL/$VERSION/checksums.txt"
+	curl -fsSL --retry 5 --retry-all-errors -o "$tmp/checksums.txt" "$RELEASE_URL/$VERSION/checksums.txt"
 	for bin in cctl-agent cctl; do
 		asset=$bin-linux-$arch
-		curl -fsSL -o "$tmp/$asset" "$RELEASE_URL/$VERSION/$asset"
+		curl -fsSL --retry 5 --retry-all-errors -o "$tmp/$asset" "$RELEASE_URL/$VERSION/$asset"
 		(cd "$tmp" && grep "  $asset\$" checksums.txt | sha256sum -c --quiet -)
 		mv "$tmp/$asset" "$tmp/$bin"
 	done

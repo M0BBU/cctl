@@ -62,7 +62,7 @@ func run() error {
 	}
 
 	pools := &controller.MachinePoolReconciler{
-		Client: mgr.GetClient(),
+		Client:    mgr.GetClient(),
 		APIReader: mgr.GetAPIReader(),
 	}
 	if err := pools.SetupWithManager(mgr); err != nil {
