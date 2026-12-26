@@ -37,7 +37,12 @@ const (
 type ClusterVersionSpec struct {
 	// KubernetesVersion is the version every node should run, such as v1.36.0.
 	//
+	// +required
+	// +kubebuilder:validation:MaxLength=32
 	// +kubebuilder:validation:Pattern=`^v\d+\.\d+\.\d+$`
+	// +kubebuilder:validation:XValidation:rule="int(self.substring(1).split('.')[0]) == int(oldSelf.substring(1).split('.')[0])",message="cannot change Kubernetes major version"
+	// +kubebuilder:validation:XValidation:rule="int(self.substring(1).split('.')[1]) <= int(oldSelf.substring(1).split('.')[1]) + 1",message="cannot skip Kubernetes minor versions"
+	// +kubebuilder:validation:XValidation:rule="int(self.substring(1).split('.')[1]) > int(oldSelf.substring(1).split('.')[1]) || (int(self.substring(1).split('.')[1]) == int(oldSelf.substring(1).split('.')[1]) && int(self.substring(1).split('.')[2]) >= int(oldSelf.substring(1).split('.')[2]))",message="cannot downgrade Kubernetes version"
 	KubernetesVersion string `json:"kubernetesVersion"`
 	// AgentVersion is the cctl-agent release every node should run, such as
 	// v0.1.0.

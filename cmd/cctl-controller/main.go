@@ -94,7 +94,8 @@ func run() error {
 	}
 
 	upgrader := &controller.UpgradeReconciler{
-		Client: mgr.GetClient(),
+		Client:    mgr.GetClient(),
+		APIReader: mgr.GetAPIReader(),
 	}
 	if err := upgrader.SetupWithManager(mgr); err != nil {
 		return err

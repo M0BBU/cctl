@@ -7,7 +7,6 @@ import (
 	"time"
 
 	corev1 "k8s.io/api/core/v1"
-	policyv1 "k8s.io/api/policy/v1"
 	"k8s.io/apimachinery/pkg/api/equality"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/meta"
@@ -101,7 +100,7 @@ func (r *MachineReconciler) ensureDeleted(
 		return ctrl.Result{}, err
 	}
 	if node != nil && time.Since(machine.DeletionTimestamp.Time) < _drainTimeout {
-		drained, err := r.drainNode(ctx, node)
+		drained, err := drainNode(ctx, r.Client, r.APIReader, node)
 		if err != nil {
 			setReady(machine, cctlv1alpha1.ReasonDeleting, err.Error())
 			return ctrl.Result{}, err
@@ -279,60 +278,6 @@ func (r *MachineReconciler) getNode(
 		return nil, err
 	}
 	return &node, nil
-}
-
-func (r *MachineReconciler) drainNode(ctx context.Context, node *corev1.Node) (bool, error) {
-	// 1. Cordon
-	if !node.Spec.Unschedulable {
-		orig := node.DeepCopy()
-		node.Spec.Unschedulable = true
-		if err := r.Client.Patch(ctx, node, client.MergeFrom(orig)); err != nil {
-			return false, err
-		}
-	}
-
-	// 2. List pods on this node directly from the apiserver
-	var pods corev1.PodList
-	if err := r.APIReader.List(ctx, &pods, client.MatchingFields{"spec.nodeName": node.Name}); err != nil {
-		return false, err
-	}
-
-	// 3. Evict everything except static, DaemonSet, and finished pods
-	remaining := 0
-	for i := range pods.Items {
-		pod := &pods.Items[i]
-		if !shouldEvict(pod) {
-			continue
-		}
-		remaining++
-		if !pod.DeletionTimestamp.IsZero() {
-			continue // already terminating
-		}
-		eviction := &policyv1.Eviction{
-			ObjectMeta: metav1.ObjectMeta{Name: pod.Name, Namespace: pod.Namespace},
-		}
-		err := r.Client.SubResource("eviction").Create(ctx, pod, eviction)
-		if apierrors.IsNotFound(err) || apierrors.IsTooManyRequests(err) {
-			continue // gone, or temporarily blocked by a PDB; retry next tick
-		}
-		if err != nil {
-			return false, err
-		}
-	}
-	return remaining == 0, nil
-}
-
-func shouldEvict(pod *corev1.Pod) bool {
-	if pod.Status.Phase == corev1.PodSucceeded || pod.Status.Phase == corev1.PodFailed {
-		return false
-	}
-	if _, mirror := pod.Annotations[corev1.MirrorPodAnnotationKey]; mirror {
-		return false
-	}
-	if owner := metav1.GetControllerOf(pod); owner != nil && owner.Kind == "DaemonSet" {
-		return false
-	}
-	return true
 }
 
 func nodeReady(node *corev1.Node) bool {
