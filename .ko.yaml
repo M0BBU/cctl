@@ -1,0 +1,8 @@
+builds:
+  - id: cctl-controller
+    main: ./cmd/cctl-controller
+    flags:
+      - -trimpath
+    ldflags:
+      - -s -w
+      - -X main.version={{.Env.VERSION}}

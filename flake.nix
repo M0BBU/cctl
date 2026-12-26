@@ -74,6 +74,7 @@
             protoc-gen-go
             protoc-gen-connect-go
             kubectl
+            ko
           ];
 
           # Static binaries, and lets `GOOS=linux go build` work from macOS
