@@ -83,6 +83,9 @@ func initCmd(args []string) error {
 	if fs.NArg() > 0 {
 		return fmt.Errorf("unexpected arguments: %s", strings.Join(fs.Args(), " "))
 	}
+	if os.Geteuid() != 0 {
+		return errors.New("must run as root")
+	}
 
 	scheme, err := newScheme()
 	if err != nil {

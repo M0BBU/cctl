@@ -76,7 +76,6 @@ func parseNodeConfig(p *agentv1.NodeConfig) (NodeConfig, error) {
 		cp := p.GetControlPlane()
 		cfg.Role = RoleControlPlane
 		cfg.Join = parseJoin(cp.GetJoin())
-		cfg.PKI = parsePKI(cp.GetPki())
 		if in := cp.GetInit(); in != nil {
 			cfg.Init = &Init{
 				PodCIDR: in.GetPodCidr(),
@@ -96,24 +95,6 @@ func parseJoin(p *agentv1.Join) *Join {
 	return &Join{
 		Token:      p.GetToken(),
 		CACertHash: p.GetCaCertHash(),
-	}
-}
-
-func parsePKI(p *agentv1.PKI) *PKI {
-	if p == nil {
-		return nil
-	}
-	pair := func(p *agentv1.KeyPair) KeyPair {
-		return KeyPair{
-			Cert: p.GetCert(),
-			Key:  p.GetKey(),
-		}
-	}
-	return &PKI{
-		CA:             pair(p.GetCa()),
-		FrontProxyCA:   pair(p.GetFrontProxyCa()),
-		EtcdCA:         pair(p.GetEtcdCa()),
-		ServiceAccount: pair(p.GetServiceAccount()),
 	}
 }
 

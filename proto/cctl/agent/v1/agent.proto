@@ -46,8 +46,6 @@ message ControlPlane {
     Init init = 1;
     Join join = 2;
   }
-  // The cluster CAs, required for every control plane node.
-  PKI pki = 3;
 }
 
 message Worker {
@@ -63,16 +61,4 @@ message Join {
   // bootstrap token to use for initial trust.
   string token = 1;
   string ca_cert_hash = 2;
-}
-
-message PKI {
-  KeyPair ca = 1;
-  KeyPair front_proxy_ca = 2;
-  KeyPair etcd_ca = 3;
-  KeyPair service_account = 4;
-}
-
-message KeyPair {
-  string cert = 1;
-  string key = 2;
 }

@@ -314,9 +314,7 @@ type ControlPlane struct {
 	//
 	//	*ControlPlane_Init
 	//	*ControlPlane_Join
-	Bootstrap isControlPlane_Bootstrap `protobuf_oneof:"bootstrap"`
-	// The cluster CAs, required for every control plane node.
-	Pki           *PKI `protobuf:"bytes,3,opt,name=pki,proto3" json:"pki,omitempty"`
+	Bootstrap     isControlPlane_Bootstrap `protobuf_oneof:"bootstrap"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -372,13 +370,6 @@ func (x *ControlPlane) GetJoin() *Join {
 		if x, ok := x.Bootstrap.(*ControlPlane_Join); ok {
 			return x.Join
 		}
-	}
-	return nil
-}
-
-func (x *ControlPlane) GetPki() *PKI {
-	if x != nil {
-		return x.Pki
 	}
 	return nil
 }
@@ -541,126 +532,6 @@ func (x *Join) GetCaCertHash() string {
 	return ""
 }
 
-type PKI struct {
-	state          protoimpl.MessageState `protogen:"open.v1"`
-	Ca             *KeyPair               `protobuf:"bytes,1,opt,name=ca,proto3" json:"ca,omitempty"`
-	FrontProxyCa   *KeyPair               `protobuf:"bytes,2,opt,name=front_proxy_ca,json=frontProxyCa,proto3" json:"front_proxy_ca,omitempty"`
-	EtcdCa         *KeyPair               `protobuf:"bytes,3,opt,name=etcd_ca,json=etcdCa,proto3" json:"etcd_ca,omitempty"`
-	ServiceAccount *KeyPair               `protobuf:"bytes,4,opt,name=service_account,json=serviceAccount,proto3" json:"service_account,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
-}
-
-func (x *PKI) Reset() {
-	*x = PKI{}
-	mi := &file_cctl_agent_v1_agent_proto_msgTypes[9]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *PKI) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*PKI) ProtoMessage() {}
-
-func (x *PKI) ProtoReflect() protoreflect.Message {
-	mi := &file_cctl_agent_v1_agent_proto_msgTypes[9]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use PKI.ProtoReflect.Descriptor instead.
-func (*PKI) Descriptor() ([]byte, []int) {
-	return file_cctl_agent_v1_agent_proto_rawDescGZIP(), []int{9}
-}
-
-func (x *PKI) GetCa() *KeyPair {
-	if x != nil {
-		return x.Ca
-	}
-	return nil
-}
-
-func (x *PKI) GetFrontProxyCa() *KeyPair {
-	if x != nil {
-		return x.FrontProxyCa
-	}
-	return nil
-}
-
-func (x *PKI) GetEtcdCa() *KeyPair {
-	if x != nil {
-		return x.EtcdCa
-	}
-	return nil
-}
-
-func (x *PKI) GetServiceAccount() *KeyPair {
-	if x != nil {
-		return x.ServiceAccount
-	}
-	return nil
-}
-
-type KeyPair struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Cert          string                 `protobuf:"bytes,1,opt,name=cert,proto3" json:"cert,omitempty"`
-	Key           string                 `protobuf:"bytes,2,opt,name=key,proto3" json:"key,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *KeyPair) Reset() {
-	*x = KeyPair{}
-	mi := &file_cctl_agent_v1_agent_proto_msgTypes[10]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *KeyPair) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*KeyPair) ProtoMessage() {}
-
-func (x *KeyPair) ProtoReflect() protoreflect.Message {
-	mi := &file_cctl_agent_v1_agent_proto_msgTypes[10]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use KeyPair.ProtoReflect.Descriptor instead.
-func (*KeyPair) Descriptor() ([]byte, []int) {
-	return file_cctl_agent_v1_agent_proto_rawDescGZIP(), []int{10}
-}
-
-func (x *KeyPair) GetCert() string {
-	if x != nil {
-		return x.Cert
-	}
-	return ""
-}
-
-func (x *KeyPair) GetKey() string {
-	if x != nil {
-		return x.Key
-	}
-	return ""
-}
-
 var File_cctl_agent_v1_agent_proto protoreflect.FileDescriptor
 
 const file_cctl_agent_v1_agent_proto_rawDesc = "" +
@@ -684,11 +555,10 @@ const file_cctl_agent_v1_agent_proto_rawDesc = "" +
 	"\x06worker\x18\x04 \x01(\v2\x15.cctl.agent.v1.WorkerH\x00R\x06worker\x12\x18\n" +
 	"\aaddress\x18\x05 \x01(\tR\aaddress\x12\x18\n" +
 	"\anetwork\x18\x06 \x01(\tR\anetworkB\x06\n" +
-	"\x04role\"\x97\x01\n" +
+	"\x04role\"q\n" +
 	"\fControlPlane\x12)\n" +
 	"\x04init\x18\x01 \x01(\v2\x13.cctl.agent.v1.InitH\x00R\x04init\x12)\n" +
-	"\x04join\x18\x02 \x01(\v2\x13.cctl.agent.v1.JoinH\x00R\x04join\x12$\n" +
-	"\x03pki\x18\x03 \x01(\v2\x12.cctl.agent.v1.PKIR\x03pkiB\v\n" +
+	"\x04join\x18\x02 \x01(\v2\x13.cctl.agent.v1.JoinH\x00R\x04joinB\v\n" +
 	"\tbootstrap\"1\n" +
 	"\x06Worker\x12'\n" +
 	"\x04join\x18\x01 \x01(\v2\x13.cctl.agent.v1.JoinR\x04join\"!\n" +
@@ -697,15 +567,7 @@ const file_cctl_agent_v1_agent_proto_rawDesc = "" +
 	"\x04Join\x12\x14\n" +
 	"\x05token\x18\x01 \x01(\tR\x05token\x12 \n" +
 	"\fca_cert_hash\x18\x02 \x01(\tR\n" +
-	"caCertHash\"\xdd\x01\n" +
-	"\x03PKI\x12&\n" +
-	"\x02ca\x18\x01 \x01(\v2\x16.cctl.agent.v1.KeyPairR\x02ca\x12<\n" +
-	"\x0efront_proxy_ca\x18\x02 \x01(\v2\x16.cctl.agent.v1.KeyPairR\ffrontProxyCa\x12/\n" +
-	"\aetcd_ca\x18\x03 \x01(\v2\x16.cctl.agent.v1.KeyPairR\x06etcdCa\x12?\n" +
-	"\x0fservice_account\x18\x04 \x01(\v2\x16.cctl.agent.v1.KeyPairR\x0eserviceAccount\"/\n" +
-	"\aKeyPair\x12\x12\n" +
-	"\x04cert\x18\x01 \x01(\tR\x04cert\x12\x10\n" +
-	"\x03key\x18\x02 \x01(\tR\x03key2\xb8\x01\n" +
+	"caCertHash2\xb8\x01\n" +
 	"\fAgentService\x12P\n" +
 	"\tGetStatus\x12\x1f.cctl.agent.v1.GetStatusRequest\x1a .cctl.agent.v1.GetStatusResponse\"\x00\x12V\n" +
 	"\vApplyConfig\x12!.cctl.agent.v1.ApplyConfigRequest\x1a\".cctl.agent.v1.ApplyConfigResponse\"\x00B\xa6\x01\n" +
@@ -724,7 +586,7 @@ func file_cctl_agent_v1_agent_proto_rawDescGZIP() []byte {
 	return file_cctl_agent_v1_agent_proto_rawDescData
 }
 
-var file_cctl_agent_v1_agent_proto_msgTypes = make([]protoimpl.MessageInfo, 11)
+var file_cctl_agent_v1_agent_proto_msgTypes = make([]protoimpl.MessageInfo, 9)
 var file_cctl_agent_v1_agent_proto_goTypes = []any{
 	(*GetStatusRequest)(nil),    // 0: cctl.agent.v1.GetStatusRequest
 	(*GetStatusResponse)(nil),   // 1: cctl.agent.v1.GetStatusResponse
@@ -735,30 +597,23 @@ var file_cctl_agent_v1_agent_proto_goTypes = []any{
 	(*Worker)(nil),              // 6: cctl.agent.v1.Worker
 	(*Init)(nil),                // 7: cctl.agent.v1.Init
 	(*Join)(nil),                // 8: cctl.agent.v1.Join
-	(*PKI)(nil),                 // 9: cctl.agent.v1.PKI
-	(*KeyPair)(nil),             // 10: cctl.agent.v1.KeyPair
 }
 var file_cctl_agent_v1_agent_proto_depIdxs = []int32{
-	4,  // 0: cctl.agent.v1.ApplyConfigRequest.node_config:type_name -> cctl.agent.v1.NodeConfig
-	5,  // 1: cctl.agent.v1.NodeConfig.control_plane:type_name -> cctl.agent.v1.ControlPlane
-	6,  // 2: cctl.agent.v1.NodeConfig.worker:type_name -> cctl.agent.v1.Worker
-	7,  // 3: cctl.agent.v1.ControlPlane.init:type_name -> cctl.agent.v1.Init
-	8,  // 4: cctl.agent.v1.ControlPlane.join:type_name -> cctl.agent.v1.Join
-	9,  // 5: cctl.agent.v1.ControlPlane.pki:type_name -> cctl.agent.v1.PKI
-	8,  // 6: cctl.agent.v1.Worker.join:type_name -> cctl.agent.v1.Join
-	10, // 7: cctl.agent.v1.PKI.ca:type_name -> cctl.agent.v1.KeyPair
-	10, // 8: cctl.agent.v1.PKI.front_proxy_ca:type_name -> cctl.agent.v1.KeyPair
-	10, // 9: cctl.agent.v1.PKI.etcd_ca:type_name -> cctl.agent.v1.KeyPair
-	10, // 10: cctl.agent.v1.PKI.service_account:type_name -> cctl.agent.v1.KeyPair
-	0,  // 11: cctl.agent.v1.AgentService.GetStatus:input_type -> cctl.agent.v1.GetStatusRequest
-	2,  // 12: cctl.agent.v1.AgentService.ApplyConfig:input_type -> cctl.agent.v1.ApplyConfigRequest
-	1,  // 13: cctl.agent.v1.AgentService.GetStatus:output_type -> cctl.agent.v1.GetStatusResponse
-	3,  // 14: cctl.agent.v1.AgentService.ApplyConfig:output_type -> cctl.agent.v1.ApplyConfigResponse
-	13, // [13:15] is the sub-list for method output_type
-	11, // [11:13] is the sub-list for method input_type
-	11, // [11:11] is the sub-list for extension type_name
-	11, // [11:11] is the sub-list for extension extendee
-	0,  // [0:11] is the sub-list for field type_name
+	4, // 0: cctl.agent.v1.ApplyConfigRequest.node_config:type_name -> cctl.agent.v1.NodeConfig
+	5, // 1: cctl.agent.v1.NodeConfig.control_plane:type_name -> cctl.agent.v1.ControlPlane
+	6, // 2: cctl.agent.v1.NodeConfig.worker:type_name -> cctl.agent.v1.Worker
+	7, // 3: cctl.agent.v1.ControlPlane.init:type_name -> cctl.agent.v1.Init
+	8, // 4: cctl.agent.v1.ControlPlane.join:type_name -> cctl.agent.v1.Join
+	8, // 5: cctl.agent.v1.Worker.join:type_name -> cctl.agent.v1.Join
+	0, // 6: cctl.agent.v1.AgentService.GetStatus:input_type -> cctl.agent.v1.GetStatusRequest
+	2, // 7: cctl.agent.v1.AgentService.ApplyConfig:input_type -> cctl.agent.v1.ApplyConfigRequest
+	1, // 8: cctl.agent.v1.AgentService.GetStatus:output_type -> cctl.agent.v1.GetStatusResponse
+	3, // 9: cctl.agent.v1.AgentService.ApplyConfig:output_type -> cctl.agent.v1.ApplyConfigResponse
+	8, // [8:10] is the sub-list for method output_type
+	6, // [6:8] is the sub-list for method input_type
+	6, // [6:6] is the sub-list for extension type_name
+	6, // [6:6] is the sub-list for extension extendee
+	0, // [0:6] is the sub-list for field type_name
 }
 
 func init() { file_cctl_agent_v1_agent_proto_init() }
@@ -780,7 +635,7 @@ func file_cctl_agent_v1_agent_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_cctl_agent_v1_agent_proto_rawDesc), len(file_cctl_agent_v1_agent_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   11,
+			NumMessages:   9,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

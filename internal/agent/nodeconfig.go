@@ -39,8 +39,6 @@ type NodeConfig struct {
 	// Either Init or Join is set.
 	Init *Init `json:"init,omitempty"`
 	Join *Join `json:"join,omitempty"`
-	// Set only for the control plane!
-	PKI *PKI `json:"pki,omitempty"`
 }
 
 type Init struct {
@@ -50,19 +48,6 @@ type Init struct {
 type Join struct {
 	Token      string `json:"token"`
 	CACertHash string `json:"caCertHash"`
-}
-
-// PKI is the CA material every control plane node shares, PEM-encoded.
-type PKI struct {
-	CA             KeyPair `json:"ca"`
-	FrontProxyCA   KeyPair `json:"frontProxyCA"`
-	EtcdCA         KeyPair `json:"etcdCA"`
-	ServiceAccount KeyPair `json:"serviceAccount"`
-}
-
-type KeyPair struct {
-	Cert string `json:"cert"`
-	Key  string `json:"key"`
 }
 
 func (c NodeConfig) Validate() error {
@@ -110,26 +95,6 @@ func (c NodeConfig) Validate() error {
 	if c.Join != nil {
 		if c.Join.Token == "" || c.Join.CACertHash == "" {
 			return errors.New("join needs a token and ca cert hash")
-		}
-	}
-
-	pkiSet := c.PKI != nil
-	if c.Role == RoleControlPlane && c.Join != nil && !pkiSet {
-		return errors.New("control plane join needs pki")
-	}
-	if c.Role != RoleControlPlane && pkiSet {
-		return errors.New("pki can only be set for control plane node")
-	}
-	if pkiSet {
-		return c.PKI.validate()
-	}
-	return nil
-}
-
-func (p *PKI) validate() error {
-	for _, pair := range []KeyPair{p.CA, p.FrontProxyCA, p.EtcdCA, p.ServiceAccount} {
-		if pair.Cert == "" || pair.Key == "" {
-			return errors.New("pki: every key pair needs a cert and key")
 		}
 	}
 	return nil

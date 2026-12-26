@@ -101,8 +101,8 @@ func (p *HostPrereqs) ensureKernel(ctx context.Context) error {
 		return err
 	}
 	for _, mod := range []string{"overlay", "br_netfilter"} {
-		if out, err := exec.CommandContext(ctx, "modprobe", mod).CombinedOutput(); err != nil {
-			return fmt.Errorf("modprobe %s: %w\n%s", mod, err, out)
+		if err := runCommand(ctx, "modprobe", mod); err != nil {
+			return err
 		}
 	}
 
@@ -132,22 +132,7 @@ func (p *HostPrereqs) ensureCNI(ctx context.Context) error {
 
 	asset := fmt.Sprintf("cni-plugins-linux-%s-%s.tgz", runtime.GOARCH, _cniPluginsVersion)
 	url := fmt.Sprintf(_cniURL, _cniPluginsVersion, asset)
-	want, err := fetchChecksum(ctx, p.client(), url+".sha256", asset)
-	if err != nil {
-		return err
-	}
-
-	tmp, err := os.MkdirTemp("", "cni-*")
-	if err != nil {
-		return err
-	}
-	defer os.RemoveAll(tmp)
-
-	archive := filepath.Join(tmp, asset)
-	if err := downloadFile(ctx, p.client(), url, want, archive, 0o644); err != nil {
-		return err
-	}
-	if err := extractTarGz(archive, "/opt/cni/bin", ""); err != nil {
+	if err := p.installTarGz(ctx, url, url+".sha256", asset, "/opt/cni/bin", ""); err != nil {
 		return err
 	}
 	return p.markInstalled("cni-plugins", _cniPluginsVersion)
@@ -161,22 +146,7 @@ func (p *HostPrereqs) ensureContainerd(ctx context.Context) error {
 
 	asset := fmt.Sprintf("containerd-%s-linux-%s.tar.gz", _containerdVersion, runtime.GOARCH)
 	url := fmt.Sprintf(_containerdURL, _containerdVersion, asset)
-	want, err := fetchChecksum(ctx, p.client(), url+".sha256sum", asset)
-	if err != nil {
-		return err
-	}
-
-	tmp, err := os.MkdirTemp("", "containerd-*")
-	if err != nil {
-		return err
-	}
-	defer os.RemoveAll(tmp)
-
-	archive := filepath.Join(tmp, asset)
-	if err := downloadFile(ctx, p.client(), url, want, archive, 0o644); err != nil {
-		return err
-	}
-	if err := extractTarGz(archive, "/usr/local/bin", "bin/"); err != nil {
+	if err := p.installTarGz(ctx, url, url+".sha256sum", asset, "/usr/local/bin", "bin/"); err != nil {
 		return err
 	}
 
@@ -216,12 +186,21 @@ func (p *HostPrereqs) ensureCrictl(ctx context.Context) error {
 
 	asset := fmt.Sprintf("crictl-%s-linux-%s.tar.gz", _crictlVersion, runtime.GOARCH)
 	url := fmt.Sprintf(_crictlURL, _crictlVersion, asset)
-	want, err := fetchChecksum(ctx, p.client(), url+".sha256", asset)
+	if err := p.installTarGz(ctx, url, url+".sha256", asset, "/usr/local/bin", ""); err != nil {
+		return err
+	}
+	if err := writeFile("/etc/crictl.yaml", _crictlConfig, 0o644); err != nil {
+		return err
+	}
+	return p.markInstalled("crictl", _crictlVersion)
+}
+
+func (p *HostPrereqs) installTarGz(ctx context.Context, url, sumURL, asset, dstDir, stripPrefix string) error {
+	want, err := fetchChecksum(ctx, p.client(), sumURL, asset)
 	if err != nil {
 		return err
 	}
-
-	tmp, err := os.MkdirTemp("", "crictl-*")
+	tmp, err := os.MkdirTemp("", "cctl-download-*")
 	if err != nil {
 		return err
 	}
@@ -231,13 +210,7 @@ func (p *HostPrereqs) ensureCrictl(ctx context.Context) error {
 	if err := downloadFile(ctx, p.client(), url, want, archive, 0o644); err != nil {
 		return err
 	}
-	if err := extractTarGz(archive, "/usr/local/bin", ""); err != nil {
-		return err
-	}
-	if err := writeFile("/etc/crictl.yaml", _crictlConfig, 0o644); err != nil {
-		return err
-	}
-	return p.markInstalled("crictl", _crictlVersion)
+	return extractTarGz(archive, dstDir, stripPrefix)
 }
 
 func runCommand(ctx context.Context, name string, args ...string) error {
