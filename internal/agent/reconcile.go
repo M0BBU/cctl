@@ -8,8 +8,10 @@ import (
 	"io/fs"
 	"log/slog"
 	"net"
+	"net/http"
 	"net/netip"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"sync"
 	"time"
@@ -17,14 +19,20 @@ import (
 
 const (
 	_resyncInterval = 30 * time.Second
+	_cctlReleaseURL = "https://github.com/M0BBU/cctl/releases/download/%s/%s"
 )
 
 // ErrInvalidConfig wraps invalid config errors.
 var ErrInvalidConfig = errors.New("invalid config")
 
+// errRestart signals Run to exit cleanly so systemd restarts into a newly
+// installed cctl-agent binary.
+var errRestart = errors.New("restart required")
+
 // Reconciler drives the node towards the last applied NodeConfig.
 type Reconciler struct {
 	ConfigPath string
+	Version    string
 	Prereqs    Prereqs
 	Kubeadm    Kubeadm
 	Binaries   Binaries
@@ -33,16 +41,17 @@ type Reconciler struct {
 	SeedAPIServers func([]string)
 	Log            *slog.Logger
 
+	mu           sync.Mutex
 	prereqsReady bool
 	triggerOnce  sync.Once
 	trigger      chan struct{}
 }
 
-func (r *Reconciler) triggerCh() chan struct{} {
-	r.triggerOnce.Do(func() {
-		r.trigger = make(chan struct{}, 1)
-	})
-	return r.trigger
+// Config returns the last applied NodeConfig, and false if none is stored yet.
+func (r *Reconciler) Config() (NodeConfig, bool, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.readConfig()
 }
 
 // Apply writes the config to the disk and wakes the reconciler. Concurrent
@@ -51,7 +60,10 @@ func (r *Reconciler) Apply(cfg NodeConfig) error {
 	if err := cfg.Validate(); err != nil {
 		return fmt.Errorf("%w: %w", ErrInvalidConfig, err)
 	}
-	if err := r.writeConfig(cfg); err != nil {
+	r.mu.Lock()
+	err := r.writeConfig(cfg)
+	r.mu.Unlock()
+	if err != nil {
 		return err
 	}
 	select {
@@ -67,7 +79,12 @@ func (r *Reconciler) Run(ctx context.Context) error {
 	t := time.NewTicker(_resyncInterval)
 	defer t.Stop()
 	for {
-		if err := r.reconcile(ctx); err != nil && ctx.Err() == nil {
+		err := r.reconcile(ctx)
+		if errors.Is(err, errRestart) {
+			r.Log.Info("restarting for agent upgrade")
+			return nil
+		}
+		if err != nil && ctx.Err() == nil {
 			r.Log.Warn("reconcile failed", "err", err)
 		}
 		select {
@@ -77,6 +94,13 @@ func (r *Reconciler) Run(ctx context.Context) error {
 		case <-t.C:
 		}
 	}
+}
+
+func (r *Reconciler) triggerCh() chan struct{} {
+	r.triggerOnce.Do(func() {
+		r.trigger = make(chan struct{}, 1)
+	})
+	return r.trigger
 }
 
 func (r *Reconciler) reconcile(ctx context.Context) error {
@@ -202,5 +226,62 @@ func addressIn(network netip.Prefix) (string, error) {
 }
 
 func (r *Reconciler) upgrade(ctx context.Context, cfg NodeConfig) error {
-	return nil
+	if cfg.AgentVersion != "" && cfg.AgentVersion != r.Version && r.Version != "dev" {
+		return r.upgradeAgent(ctx, cfg.AgentVersion)
+	}
+
+	cur, err := r.Binaries.Current()
+	if err != nil {
+		return err
+	}
+	if cur == "" || cur == cfg.KubernetesVersion {
+		return nil
+	}
+
+	r.Log.Info("upgrading kubernetes", "from", cur, "to", cfg.KubernetesVersion, "apply", cfg.UpgradeApply)
+	if cfg.UpgradeApply {
+		err = r.Kubeadm.UpgradeApply(ctx, cfg.KubernetesVersion)
+	} else {
+		err = r.Kubeadm.UpgradeNode(ctx, cfg.KubernetesVersion)
+	}
+	if err != nil {
+		return err
+	}
+	if err := r.Binaries.UseKubelet(cfg.KubernetesVersion); err != nil {
+		return err
+	}
+	if err := runCommand(ctx, "systemctl", "daemon-reload"); err != nil {
+		return err
+	}
+	return runCommand(ctx, "systemctl", "restart", "kubelet")
+}
+
+func (r *Reconciler) upgradeAgent(ctx context.Context, version string) error {
+	r.Log.Info("upgrading cctl-agent", "from", r.Version, "to", version)
+
+	client := &http.Client{Timeout: _downloadTimeout}
+	sumURL := fmt.Sprintf(_cctlReleaseURL, version, "checksums.txt")
+	want, err := fetchChecksum(ctx, client, sumURL, "install.sh")
+	if err != nil {
+		return err
+	}
+
+	tmp, err := os.MkdirTemp("", "cctl-upgrade-*")
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(tmp)
+
+	script := filepath.Join(tmp, "install.sh")
+	scriptURL := fmt.Sprintf(_cctlReleaseURL, version, "install.sh")
+	if err := downloadFile(ctx, client, scriptURL, want, script, 0o700); err != nil {
+		return err
+	}
+
+	cmd := exec.CommandContext(ctx, "sh", script)
+	cmd.Env = append(os.Environ(), "CCTL_NO_RESTART=1")
+	if out, err := cmd.CombinedOutput(); err != nil {
+		return fmt.Errorf("install.sh %s: %w\n%s", version, err, out)
+	}
+	return errRestart
 }

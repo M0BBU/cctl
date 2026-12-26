@@ -113,4 +113,6 @@ systemctl daemon-reload
 # bootstraps the node.
 systemctl enable kubelet
 systemctl enable cctl-agent
-systemctl restart cctl-agent
+if [ -z "${CCTL_NO_RESTART:-}" ]; then
+	systemctl restart cctl-agent
+fi

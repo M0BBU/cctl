@@ -27,8 +27,13 @@ const (
 
 // NodeConfig is the desired state of a node, and the format it is stored in.
 type NodeConfig struct {
-	KubernetesVersion string   `json:"kubernetesVersion"`
-	APIServers        []string `json:"apiservers"`
+	KubernetesVersion string `json:"kubernetesVersion"`
+	// AgentVersion is the desired cctl-agent release for this node.
+	AgentVersion string `json:"agentVersion,omitempty"`
+	// UpgradeApply is true when this control-plane node should run
+	// `kubeadm upgrade apply` instead of `kubeadm upgrade node`.
+	UpgradeApply bool     `json:"upgradeApply,omitempty"`
+	APIServers   []string `json:"apiservers"`
 	// Address is the node's IP on the cluster network. A joining node can
 	// leave it empty and set Network.
 	Address string `json:"address"`

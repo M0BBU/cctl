@@ -16,6 +16,10 @@ const (
 	DesiredKubernetesVersionAnnotation = "cctl.cleinad.com/desired-kubernetes-version"
 	// DesiredAgentVersionAnnotation is the same, for the node's agent.
 	DesiredAgentVersionAnnotation = "cctl.cleinad.com/desired-agent-version"
+	// UpgradeModeAnnotation tells a node whether to run `kubeadm upgrade apply`
+	// ("apply", for the first control-plane node) or `kubeadm upgrade node`
+	// ("node", the default).
+	UpgradeModeAnnotation = "cctl.cleinad.com/upgrade-mode"
 	// AgentVersionAnnotation is the agent the node runs. The agent sets it.
 	AgentVersionAnnotation = "cctl.cleinad.com/agent-version"
 )

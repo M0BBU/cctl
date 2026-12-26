@@ -29,7 +29,7 @@ type Watcher struct {
 
 // Run waits for the kubeconfig, then watches until ctx is cancelled.
 func (w *Watcher) Run(ctx context.Context) error {
-	client, err := w.client(ctx)
+	client, err := WaitForClient(ctx, w.Kubeconfig, w.Log)
 	if err != nil || client == nil {
 		return err
 	}
@@ -76,18 +76,18 @@ func (w *Watcher) Run(ctx context.Context) error {
 	return nil
 }
 
-// client waits for w.Kubeconfig to exist and builds a clientset from it.
+// WaitForClient waits for kubeconfig to exist and builds a clientset from it.
 // It returns (nil, nil) if ctx is cancelled first.
-func (w *Watcher) client(ctx context.Context) (kubernetes.Interface, error) {
+func WaitForClient(ctx context.Context, kubeconfig string, log *slog.Logger) (kubernetes.Interface, error) {
 	t := time.NewTicker(5 * time.Second)
 	defer t.Stop()
 	for {
-		if _, err := os.Stat(w.Kubeconfig); err == nil {
+		if _, err := os.Stat(kubeconfig); err == nil {
 			break
 		} else if !errors.Is(err, fs.ErrNotExist) {
 			return nil, err
 		}
-		w.Log.Debug("waiting for kubeconfig", "path", w.Kubeconfig)
+		log.Debug("waiting for kubeconfig", "path", kubeconfig)
 		select {
 		case <-ctx.Done():
 			return nil, nil
@@ -95,7 +95,7 @@ func (w *Watcher) client(ctx context.Context) (kubernetes.Interface, error) {
 		}
 	}
 
-	cfg, err := clientcmd.BuildConfigFromFlags("", w.Kubeconfig)
+	cfg, err := clientcmd.BuildConfigFromFlags("", kubeconfig)
 	if err != nil {
 		return nil, fmt.Errorf("loading kubeconfig: %w", err)
 	}

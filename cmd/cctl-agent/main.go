@@ -16,6 +16,7 @@ import (
 	"github.com/M0BBU/cctl/internal/agent"
 	"github.com/M0BBU/cctl/internal/apiproxy"
 	"github.com/M0BBU/cctl/internal/apiwatch"
+	"github.com/M0BBU/cctl/internal/nodewatch"
 )
 
 // version is set at build time with -ldflags "-X main.version=...".
@@ -67,6 +68,7 @@ func run() error {
 	}
 	r := &agent.Reconciler{
 		ConfigPath: filepath.Join(cfg.StateDir, agent.NodeConfigFile),
+		Version:    version,
 		Prereqs: &agent.HostPrereqs{
 			StateDir: cfg.StateDir,
 			Log:      log.With("component", "prereqs"),
@@ -96,10 +98,18 @@ func run() error {
 		OnChange:   p.SetDiscovered,
 		Log:        log.With("component", "apiwatch"),
 	}
+	nw := &nodewatch.Watcher{
+		Kubeconfig: cfg.Kubeconfig,
+		NodeName:   name,
+		Version:    version,
+		Store:      r,
+		Log:        log.With("component", "nodewatch"),
+	}
 	servers := []func(context.Context) error{
 		a.Serve,
 		p.Serve,
 		w.Run,
+		nw.Run,
 		r.Run,
 	}
 	return startServers(ctx, servers)
